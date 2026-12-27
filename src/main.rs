@@ -20,5 +20,5 @@ fn main() -> eframe::Result {
         viewport: egui::ViewportBuilder::default().with_icon(icon).with_inner_size([1360.0, 840.0]).with_min_inner_size([1180.0, 640.0]).with_drag_and_drop(true),
         ..Default::default()
     };
-    eframe::run_native("OST: osu! Skinning Tool", options, Box::new(|cc| Ok(Box::new(app::App::new(&cc.egui_ctx)))))
+    eframe::run_native(concat!("OST: osu! Skinning Tool ", env!("CARGO_PKG_VERSION")), options, Box::new(|cc| Ok(Box::new(app::App::new(&cc.egui_ctx)))))
 }

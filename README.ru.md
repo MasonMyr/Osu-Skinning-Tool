@@ -2,8 +2,9 @@
 <h1 align="center">OST: osu! Skinning Tool</h1>
 <p align="center">Бесплатная программа с открытым кодом для создания скинов osu! на Windows.<br>Нарисуйте. Посмотрите в движении. Поделитесь .osk.</p>
 <p align="center">
-  <a href="https://github.com/MasonMyr/osu-skinning-tool/releases/latest"><b>Скачать</b></a> ·
-  <a href="https://masonmyr.github.io/osu-skinning-tool/">Сайт</a> ·
+  <a href="https://github.com/MasonMyr/Osu-Skinning-Tool/releases/latest"><b>Скачать</b></a> ·
+  Версия 0.1.0 ·
+  <a href="https://masonmyr.github.io/Osu-Skinning-Tool/">Сайт</a> ·
   <a href="README.md">English</a>
 </p>
 
@@ -27,7 +28,7 @@ OST нужен, чтобы больше людей доводили свой с�
 
 ## Начало работы
 
-1. Скачайте `.exe` со страницы [Releases](https://github.com/MasonMyr/osu-skinning-tool/releases/latest) и запустите. Windows 10 или 11, установка не нужна. Язык переключается справа сверху.
+1. Скачайте `.exe` со страницы [Releases](https://github.com/MasonMyr/Osu-Skinning-Tool/releases/latest) и запустите. Windows 10 или 11, установка не нужна. Язык переключается справа сверху.
 2. Нажмите **«Создать скин»**: название, полный или минимальный набор, нужные режимы. Или откройте готовый скин.
 3. Выберите элемент слева и бросьте картинку на холст. Тяните мышью, колесо меняет масштаб, <kbd>Ctrl</kbd>+<kbd>S</kbd> сохраняет.
 4. Проверьте на вкладке **«Просмотр»**. В игре скин перезагружается по <kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>Shift</kbd>+<kbd>S</kbd>.
@@ -67,8 +68,8 @@ OST нужен, чтобы больше людей доводили свой с�
 Нужен [Rust](https://rustup.rs) на Windows. Со стандартным тулчейном MSVC:
 
 ```bash
-git clone https://github.com/MasonMyr/osu-skinning-tool
-cd osu-skinning-tool
+git clone https://github.com/MasonMyr/Osu-Skinning-Tool
+cd Osu-Skinning-Tool
 cargo run --release
 cargo test
 ```
@@ -80,7 +81,7 @@ cargo test
 Сообщения об ошибках, идеи, переводы и pull request приветствуются. С чего начать:
 
 - **Что-то стоит не там в просмотре.** Приложите скриншот из игры рядом со скриншотом из OST. Сцены лежат в [`src/preview.rs`](src/preview.rs).
-- **Не хватает элемента.** Список строится из папок `beatmap skin templates` и [`src/catalog.rs`](src/catalog.rs).
+- **Не хватает элемента.** Список строится из папок `src/templates` и [`src/catalog.rs`](src/catalog.rs).
 - **Перевод.** Каждая строка лежит рядом с русской: `tr!("English", "Русский")`, см. [`src/lang.rs`](src/lang.rs).
 
 Перед pull request запустите `cargo test`. Как выпускаются релизы, описано в [RELEASING.md](RELEASING.md).
@@ -89,6 +90,6 @@ cargo test
 
 Код — под [лицензией MIT](LICENSE).
 
-Картинки в `beatmap skin templates` под неё **не** попадают. Часть из них взята из [ppy/osu-resources](https://github.com/ppy/osu-resources), © ppy Pty Ltd, [CC BY-NC 4.0](https://creativecommons.org/licenses/by-nc/4.0/): использовать их коммерчески нельзя.
+Картинки в `src/templates` под неё **не** попадают. Часть из них взята из [ppy/osu-resources](https://github.com/ppy/osu-resources), © ppy Pty Ltd, [CC BY-NC 4.0](https://creativecommons.org/licenses/by-nc/4.0/): использовать их коммерчески нельзя.
 
 OST — фанатский проект, не связан с osu! и ppy Pty Ltd и не одобрен ими.

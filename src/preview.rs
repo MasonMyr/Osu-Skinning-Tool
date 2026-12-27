@@ -278,6 +278,19 @@ fn rgb(ini: &str, section: &str, key: &str, default: Color32) -> Color32 {
     }
 }
 
+/// The first two circle colours in play. The game has its own only when the skin names none, and it
+/// starts with the second.
+fn combo_colours(ini: &str) -> [Color32; 2] {
+    let own: Vec<Color32> = (1..=8).map(|i| format!("Combo{i}")).filter(|k| ini_get(ini, "Colours", k).is_some()).map(|k| rgb(ini, "Colours", &k, Color32::WHITE)).collect();
+    let all = if own.is_empty() { vec![Color32::from_rgb(255, 192, 0), Color32::from_rgb(0, 202, 0), Color32::from_rgb(18, 124, 255), Color32::from_rgb(242, 24, 57)] } else { own };
+    [all[1 % all.len()], all[2 % all.len()]]
+}
+
+/// A number from skin.ini within reason: a stranger's file must not freeze the preview.
+fn sane(value: Option<&str>, default: f32) -> f32 {
+    value.and_then(|v| v.parse::<f32>().ok()).filter(|v| v.is_finite()).map_or(default, |v| v.clamp(-4096.0, 4096.0))
+}
+
 /// `Version` from skin.ini as the game understands it.
 fn skin_version(ini: &str) -> f32 {
     match ini_get(ini, "General", "Version") {
@@ -313,14 +326,10 @@ pub fn show(ui: &mut egui::Ui, skin: &Skin, cache: &mut Cache, ini: &str, view: 
     let mut s = Scene { painter, origin: rect.min, k, time, since: None, rate: Rate::Skin, flip: None, ink: Color32::WHITE, ini, skin, cache, missing: Vec::new() };
     let white = Color32::WHITE;
     let t = time as f32;
-    let combo = [
-        // The game starts with Combo2; Combo1 comes last.
-        rgb(ini, "Colours", "Combo2", Color32::from_rgb(0, 202, 0)),
-        rgb(ini, "Colours", "Combo3", Color32::from_rgb(18, 124, 255)),
-    ];
+    let combo = combo_colours(ini);
     let setting = |section: &str, key: &str| ini_get(ini, section, key);
     let font = |key: &str, default: &str| setting("Fonts", key).unwrap_or(default).replace('\\', "/");
-    let number = |key: &str, default: f32| setting("Fonts", key).and_then(|v| v.parse().ok()).unwrap_or(default);
+    let number = |key: &str, default: f32| sane(setting("Fonts", key), default);
     let (score, combo_font, digits) = (font("ScorePrefix", "score"), font("ComboPrefix", "score"), font("HitCirclePrefix", "default"));
     let (score_overlap, combo_overlap, digit_overlap) = (number("ScoreOverlap", 0.0), number("ComboOverlap", 0.0), number("HitCircleOverlap", -2.0));
     let points = format!("{:08}", (t * 9137.0) as u64 % 100_000_000);
@@ -448,7 +457,7 @@ pub fn show(ui: &mut egui::Ui, skin: &Skin, cache: &mut Cache, ini: &str, view: 
             let until = |at: f32| [2.0, 1.0, 0.0, -1.0].map(|n| (pass + n) * PERIOD + at - t);
 
             // The strip above the lane scrolls; the character stands on the lane in front of it.
-            if let Some((w, h)) = s.native("taiko-slider").filter(|d| d.1 > 2.0) {
+            if let Some((w, h)) = s.native("taiko-slider").filter(|d| d.1 > 2.0 && d.0 / d.1 > 0.05) {
                 let w = w * 208.0 / h;
                 let mut x = -(t * 100.0).rem_euclid(w);
                 while x < WIDE {
@@ -638,6 +647,14 @@ pub fn show(ui: &mut egui::Ui, skin: &Skin, cache: &mut Cache, ini: &str, view: 
 mod tests {
     use super::*;
 
+    #[test]
+    fn colours_follow_the_skin() {
+        let c = |r, g, b| Color32::from_rgb(r, g, b);
+        assert_eq!(combo_colours(""), [c(0, 202, 0), c(18, 124, 255)]);
+        assert_eq!(combo_colours("[Colours]\nCombo1: 255,0,0\n"), [c(255, 0, 0); 2]);
+        assert_eq!(combo_colours("[Colours]\nCombo1: 1,1,1\nCombo2: 2,2,2\n"), [c(2, 2, 2), c(1, 1, 1)]);
+    }
+
     /// Every scene, at many moments, with a full skin and with an empty one.
     #[test]
     fn all_scenes_draw() {
@@ -651,7 +668,8 @@ mod tests {
             let mut cache = Cache::default();
             for scene in 0..scenes().len() {
                 for (step, mut keys) in [1, 4, 7, 18, 4, 5, 6, 8].into_iter().enumerate() {
-                    let ini = ["", "[Mania]\nKeys: 4\nNoteBodyStyle: 2\nColour1: 1,2,3,4\n"][step % 2];
+                    let hostile = "[General]\nVersion: nan\nAnimationFramerate: 1e-30\n[Fonts]\nScoreOverlap: nan\nHitCircleOverlap: 1e38\n[Mania]\nKeys: 7\nWidthForNoteHeightScale: 100000000000\nColumnWidth: 1e30,-5,nan,inf,0,,x\nHitPosition: inf\nBarlineHeight: 1e20\nColumnStart: -1e30\nNoteBodyStyle: 1\nLightingNWidth: 1e30\nLightFramePerSecond: 1e-30\n";
+                    let ini = ["", "[Mania]\nKeys: 4\nNoteBodyStyle: 2\nColour1: 1,2,3,4\n", hostile][step % 3];
                     let mut out = ctx.run_ui(Default::default(), |ui| {
                         let view = View { scene, keys: &mut keys, time: step as f64 * 0.7, backdrop: (step % 2 == 0).then_some((&picture, 0.5)) };
                         show(ui, skin, &mut cache, ini, view);

@@ -1,13 +1,15 @@
 //! Editing a picture in a program of the user's choice and picking up what it saves.
 use super::App;
-use crate::theme;
-use std::{path::{Path, PathBuf}, process::Command, time::SystemTime};
+use crate::{skin::Snapshot, theme};
+use std::{collections::BTreeSet, path::{Path, PathBuf}, process::Command, time::SystemTime};
 
 /// A file handed to another program: element, path and the time it was last seen changed.
 pub struct Watched {
     stem: String,
     path: PathBuf,
     seen: SystemTime,
+    /// The files as they were at that time: undo returns to them.
+    before: Option<Snapshot>,
 }
 
 fn setting() -> Option<PathBuf> {
@@ -59,7 +61,8 @@ impl App {
         match result {
             Ok(path) => {
                 self.watched.retain(|w| w.stem != stem);
-                self.watched.push(Watched { stem: stem.to_string(), seen: modified(&path), path });
+                self.watched.push(Watched { stem: stem.to_string(), seen: modified(&path), path, before: None });
+                self.rewatch(&[stem.to_string()].into());
                 self.say(Ok(tr!("Opened. Save the file there and it updates here", "Открыто. Сохраните файл там, и он обновится здесь").into()));
             }
             Err(e) => self.say(Err(e)),
@@ -78,9 +81,11 @@ impl App {
         }
     }
 
-    pub(super) fn forget_own_writes(&mut self) {
-        for w in &mut self.watched {
+    /// After our own writes to these elements: they are not saves of the other program.
+    pub(super) fn rewatch(&mut self, stems: &BTreeSet<String>) {
+        for w in self.watched.iter_mut().filter(|w| stems.contains(&w.stem)) {
             w.seen = modified(&w.path);
+            w.before = self.skin.as_ref().and_then(|s| s.snapshot(&[w.stem.clone()].into()).ok());
         }
     }
 
@@ -103,7 +108,10 @@ impl App {
             }
             let (stem, path) = (w.stem.clone(), w.path.clone());
             self.watched[i].seen = time;
-            let result = self.on_disk(&stem, [stem.clone()].into(), |skin| skin.match_size(&stem, path.to_string_lossy().contains("@2x.")));
+            let stems: BTreeSet<String> = [stem.clone()].into();
+            let before = self.watched[i].before.take();
+            let Some(Ok(now)) = self.skin.as_ref().map(|s| s.snapshot(&stems)) else { return };
+            let result = self.change(&stem, stems, now, before, |skin| skin.match_size(&stem, path.to_string_lossy().contains("@2x.")));
             self.say(result.map(|()| trf!("{stem}: updated from the editor", "{stem}: обновлено из редактора")));
         }
     }

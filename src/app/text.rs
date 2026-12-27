@@ -1,6 +1,6 @@
 //! Writing text onto an element: a small dialog with a live preview, baked into the picture.
 use super::{texture, App};
-use crate::{compose, theme};
+use crate::{compose, skin, theme};
 use ab_glyph::{Font, FontVec, PxScale, ScaleFont};
 use egui::{vec2, RichText, TextureHandle};
 use image::{Rgba, RgbaImage};
@@ -153,6 +153,9 @@ impl App {
         // A canvas resized but not saved yet keeps its size.
         let size = self.edits.get(&name).map_or(size, |e| (e.layer.w, e.layer.h));
         let Some(mut d) = self.text.take() else { return };
+        if size.0.max(size.1) > skin::LARGEST / 2 {
+            return self.say(Err(tr!("This element is too large to edit", "Этот элемент слишком большой для правки").into()));
+        }
         if d.preview.is_none() {
             let font = read_font(&d.font);
             d.preview = Some(font.map(|font| {

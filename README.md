@@ -2,8 +2,9 @@
 <h1 align="center">OST: osu! Skinning Tool</h1>
 <p align="center">A free, open-source Windows app for making osu! skins.<br>Draw. See it move. Share the .osk.</p>
 <p align="center">
-  <a href="https://github.com/MasonMyr/osu-skinning-tool/releases/latest"><b>Download</b></a> ·
-  <a href="https://masonmyr.github.io/osu-skinning-tool/">Website</a> ·
+  <a href="https://github.com/MasonMyr/Osu-Skinning-Tool/releases/latest"><b>Download</b></a> ·
+  Version 0.1.0 ·
+  <a href="https://masonmyr.github.io/Osu-Skinning-Tool/">Website</a> ·
   <a href="README.ru.md">Русский</a>
 </p>
 
@@ -27,7 +28,7 @@ OST exists so that more people finish the skin they started. It knows the file n
 
 ## Get started
 
-1. Download the `.exe` from [Releases](https://github.com/MasonMyr/osu-skinning-tool/releases/latest) and run it. Windows 10 or 11, no installation.
+1. Download the `.exe` from [Releases](https://github.com/MasonMyr/Osu-Skinning-Tool/releases/latest) and run it. Windows 10 or 11, no installation.
 2. Press **Create skin**: name it, choose the full or the minimal set and the modes you want. Or open one you already have.
 3. Pick an element on the left and drop your picture on the canvas. Drag to move, scroll to resize, <kbd>Ctrl</kbd>+<kbd>S</kbd> to save.
 4. Check it on the **Preview** tab. In game, reload the skin with <kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>Shift</kbd>+<kbd>S</kbd>.
@@ -67,8 +68,8 @@ Skins are made for osu!stable. osu!lazer can import the exported `.osk`, but laz
 You need [Rust](https://rustup.rs) on Windows. With the default MSVC toolchain:
 
 ```bash
-git clone https://github.com/MasonMyr/osu-skinning-tool
-cd osu-skinning-tool
+git clone https://github.com/MasonMyr/Osu-Skinning-Tool
+cd Osu-Skinning-Tool
 cargo run --release
 cargo test
 ```
@@ -80,7 +81,7 @@ With the GNU toolchain, `dlltool`, `as`, `windres` and `ar` from a full MinGW-w6
 Bug reports, ideas, translations and pull requests are welcome. Good places to start:
 
 - **A wrong position in the preview.** Attach a screenshot from the game next to one from OST. Scenes live in [`src/preview.rs`](src/preview.rs).
-- **A missing element.** The list comes from the folders in `beatmap skin templates` and from [`src/catalog.rs`](src/catalog.rs).
+- **A missing element.** The list comes from the folders in `src/templates` and from [`src/catalog.rs`](src/catalog.rs).
 - **A translation.** Every string sits next to its Russian version in `tr!("English", "Русский")`, see [`src/lang.rs`](src/lang.rs).
 
 Please run `cargo test` before opening a pull request. How releases are made is described in [RELEASING.md](RELEASING.md).
@@ -89,6 +90,6 @@ Please run `cargo test` before opening a pull request. How releases are made is 
 
 The code is under the [MIT License](LICENSE).
 
-The pictures in `beatmap skin templates` are **not** covered by it. Part of them comes from [ppy/osu-resources](https://github.com/ppy/osu-resources), © ppy Pty Ltd, [CC BY-NC 4.0](https://creativecommons.org/licenses/by-nc/4.0/): do not use them commercially.
+The pictures in `src/templates` are **not** covered by it. Part of them comes from [ppy/osu-resources](https://github.com/ppy/osu-resources), © ppy Pty Ltd, [CC BY-NC 4.0](https://creativecommons.org/licenses/by-nc/4.0/): do not use them commercially.
 
 OST is a fan project. It is not affiliated with or endorsed by osu! or ppy Pty Ltd.

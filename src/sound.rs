@@ -6,10 +6,10 @@ pub const EXTENSIONS: [&str; 3] = ["wav", "mp3", "ogg"];
 
 /// Names from the osu! wiki; any other audio file in the skin is listed too.
 pub const KNOWN: &[(&str, &str)] = &[
-    ("Хитсаунды", "normal-hitnormal normal-hitwhistle normal-hitfinish normal-hitclap normal-slidertick normal-sliderslide normal-sliderwhistle soft-hitnormal soft-hitwhistle soft-hitfinish soft-hitclap soft-slidertick soft-sliderslide soft-sliderwhistle drum-hitnormal drum-hitwhistle drum-hitfinish drum-hitclap drum-slidertick drum-sliderslide drum-sliderwhistle"),
+    ("Hitsounds", "normal-hitnormal normal-hitwhistle normal-hitfinish normal-hitclap normal-slidertick normal-sliderslide normal-sliderwhistle soft-hitnormal soft-hitwhistle soft-hitfinish soft-hitclap soft-slidertick soft-sliderslide soft-sliderwhistle drum-hitnormal drum-hitwhistle drum-hitfinish drum-hitclap drum-slidertick drum-sliderslide drum-sliderwhistle"),
     ("taiko", "taiko-normal-hitnormal taiko-normal-hitwhistle taiko-normal-hitfinish taiko-normal-hitclap taiko-soft-hitnormal taiko-soft-hitwhistle taiko-soft-hitfinish taiko-soft-hitclap"),
-    ("Игра", "combobreak failsound sectionpass sectionfail applause spinnerspin spinnerbonus count1s count2s count3s gos readys"),
-    ("Меню", "menuclick menuhit menuback click-short click-short-confirm"),
+    ("Gameplay", "combobreak failsound sectionpass sectionfail applause spinnerspin spinnerbonus count1s count2s count3s gos readys"),
+    ("Menu", "menuclick menuhit menuback click-short click-short-confirm"),
 ];
 
 /// A valid WAV file with no samples: the usual way to silence a sound.

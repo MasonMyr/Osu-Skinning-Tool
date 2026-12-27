@@ -131,6 +131,8 @@ p { text-wrap: pretty; }
 
 footer { border-top: 1px solid var(--iron); }
 footer .wrap { display: flex; gap: 48px; align-items: flex-start; padding-block: 40px; }
+footer small { font: 400 13px var(--mono); color: var(--muted); }
+footer .brand { white-space: nowrap; }
 footer p { max-width: 46rem; font-size: 13px; line-height: 20px; color: var(--muted); }
 
 @media (max-width: 1000px) {

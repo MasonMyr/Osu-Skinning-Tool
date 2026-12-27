@@ -46,10 +46,31 @@ fn save_picture(img: &RgbaImage, path: &Path) -> Res<()> {
     ctx(image::codecs::jpeg::JpegEncoder::new_with_quality(&mut out, 95).encode_image(&flat), path)
 }
 
+/// Longest side of any picture the app makes. Larger ones would need gigabytes on the way.
+pub const LARGEST: u32 = 8192;
+
+fn fits(w: u32, h: u32) -> Res<()> {
+    if w.max(h) <= LARGEST { Ok(()) } else { Err(trf!("{w}×{h} is too large, the limit is {LARGEST} px", "{w}×{h} — слишком много, предел {LARGEST} px")) }
+}
+
 /// Files of some elements at one moment, to go back to exactly that.
 pub struct Snapshot(Vec<(PathBuf, Option<Vec<u8>>)>);
 
 impl Snapshot {
+    fn take(paths: impl Iterator<Item = PathBuf>) -> Res<Self> {
+        let read = |path: PathBuf| match fs::read(&path) {
+            Ok(b) => Ok((path, Some(b))),
+            Err(e) if e.kind() == io::ErrorKind::NotFound => Ok((path, None)),
+            Err(e) => Err(format!("{}: {e}", path.display())),
+        };
+        paths.map(read).collect::<Res<_>>().map(Snapshot)
+    }
+
+    /// The same files as they are now.
+    pub fn again(&self) -> Res<Self> {
+        Self::take(self.0.iter().map(|f| f.0.clone()))
+    }
+
     /// Tries every file even if one fails.
     pub fn restore(&self) -> Res<()> {
         let mut result = Ok(());
@@ -148,7 +169,7 @@ impl Skin {
                 let p = e.path();
                 let stem = p.file_stem()?.to_str()?.trim_end_matches("@2x");
                 let wanted = files(stem)[0].rsplit_once('.')?.1.to_string();
-                p.extension()?.eq_ignore_ascii_case(wanted).then(|| stem.to_string())
+                p.extension()?.eq_ignore_ascii_case(wanted).then(|| catalog::canonical(stem))
             })
             .collect()
     }
@@ -194,14 +215,14 @@ impl Skin {
                     }
                 } else if let Some((stem, ext)) = name.rsplit_once('.') {
                     if ext.eq_ignore_ascii_case("png") {
-                        out.insert(format!("{prefix}{}", stem.trim_end_matches("@2x")));
+                        out.insert(format!("{prefix}{}", catalog::canonical(stem.trim_end_matches("@2x"))));
                     }
                 }
             }
         }
         let mut stems = BTreeSet::new();
         walk(&self.dir, "", &mut stems);
-        let ini = self.read_ini().unwrap_or_default().replace('\\', "/").to_lowercase();
+        let ini = self.read_ini_loosely().replace('\\', "/").to_lowercase();
         stems.retain(|s| s.rsplit_once('/').is_none_or(|(dir, _)| ini.contains(&format!("{}/", dir.to_lowercase()))));
         // Blanks are invisible either way, and enlarging an untouched standard picture gains nothing.
         let missing = |stem: String| match (self.file(&stem), self.file(&format!("{stem}@2x"))) {
@@ -224,6 +245,9 @@ impl Skin {
         let [sd_file, hd_file] = files(stem);
         let (from, to) = if hd { (sd_file, hd_file) } else { (hd_file, sd_file) };
         let from = self.dir.join(from);
+        // Asked before decoding: a tiny file can unpack into gigabytes.
+        let (w, h) = ctx(image::image_dimensions(&from), &from)?;
+        fits(if hd { w.saturating_mul(2) } else { w }, if hd { h.saturating_mul(2) } else { h })?;
         let img = ctx(fs::read(&from), &from).and_then(|b| load_image(&b).map_err(|e| format!("{}: {e}", from.display())))?;
         let (w, h) = img.dimensions();
         let (w, h) = if w <= 1 && h <= 1 {
@@ -367,7 +391,8 @@ impl Skin {
         Ok(())
     }
 
-    /// Exchanges two pictures together with their editor data; used to reorder animation frames.
+    /// Exchanges two pictures together with their editor data and originals, so "Restore original"
+    /// always means this picture and not whatever had its number first. Used to reorder animation frames.
     pub fn swap(&self, a: &str, b: &str) -> Res<()> {
         for name in [a, b] {
             self.release(name)?;
@@ -376,7 +401,7 @@ impl Skin {
             }
         }
         let ([a_sd, a_hd], [b_sd, b_hd]) = (files(a).map(|f| self.dir.join(f)), files(b).map(|f| self.dir.join(f)));
-        for (x, y) in [(a_sd, b_sd), (a_hd, b_hd), (self.meta(a, "src.png"), self.meta(b, "src.png")), (self.meta(a, "json"), self.meta(b, "json"))] {
+        for (x, y) in [(a_sd, b_sd), (a_hd, b_hd), (self.meta(a, "src.png"), self.meta(b, "src.png")), (self.meta(a, "json"), self.meta(b, "json")), (self.backup(&files(a)[0]), self.backup(&files(b)[0])), (self.backup(&files(a)[1]), self.backup(&files(b)[1]))] {
             let spare = x.with_extension("swap");
             let had_x = x.is_file();
             if had_x {
@@ -446,6 +471,7 @@ impl Skin {
 
     /// Writes both sizes, keeping copies of whatever was there first.
     pub fn save(&self, stem: &str, src: &RgbaImage, layer: Layer) -> Res<()> {
+        fits(layer.w.saturating_mul(2), layer.h.saturating_mul(2))?;
         self.release(stem)?;
         self.uncover(stem)?;
         let base = self.original(stem).map(|o| o.0);
@@ -541,19 +567,18 @@ impl Skin {
 
     /// Every file, backup and record of these elements as they are now.
     pub fn snapshot(&self, stems: &BTreeSet<String>) -> Res<Snapshot> {
-        let mut all = Vec::new();
-        for stem in stems {
-            let paths = files(stem).into_iter().flat_map(|f| [self.dir.join(&f), self.backup(&f)]);
-            for path in paths.chain(["json", "src.png", "frames"].map(|e| self.meta(stem, e))) {
-                let bytes = match fs::read(&path) {
-                    Ok(b) => Some(b),
-                    Err(e) if e.kind() == io::ErrorKind::NotFound => None,
-                    Err(e) => return Err(format!("{}: {e}", path.display())),
-                };
-                all.push((path, bytes));
-            }
-        }
-        Ok(Snapshot(all))
+        Snapshot::take(stems.iter().flat_map(|stem| {
+            let own = files(stem).into_iter().flat_map(|f| [self.dir.join(&f), self.backup(&f)]);
+            own.chain(["json", "src.png", "frames"].map(|e| self.meta(stem, e))).collect::<Vec<_>>()
+        }))
+    }
+
+    /// The same for sounds.
+    pub fn snapshot_sounds(&self, names: &[String]) -> Res<Snapshot> {
+        Snapshot::take(names.iter().flat_map(|name| {
+            let own = crate::sound::EXTENSIONS.iter().map(|e| format!("{name}.{e}")).flat_map(|f| [self.dir.join(&f), self.backup(&f)]);
+            own.chain([self.meta(name, "sound")]).collect::<Vec<_>>()
+        }))
     }
 
     pub fn read_ini(&self) -> Res<String> {
@@ -564,6 +589,11 @@ impl Skin {
             Err(e) if e.kind() == io::ErrorKind::NotFound => Ok(String::new()),
             Err(e) => Err(format!("{}: {e}", p.display())),
         }
+    }
+
+    /// For reading settings only: an old encoding spoils comments, not keys.
+    pub fn read_ini_loosely(&self) -> String {
+        fs::read(self.dir.join("skin.ini")).map(|b| String::from_utf8_lossy(&b).trim_start_matches('\u{feff}').to_string()).unwrap_or_default()
     }
 
     pub fn write_ini(&self, text: &str) -> Res<()> {
@@ -737,8 +767,9 @@ mod tests {
         let before = fs::read(skin.dir.join("sliderb0.png")).unwrap();
         skin.delete("sliderb0").unwrap();
         assert_eq!(skin.animation("sliderb", "").len(), 9, "later frames move up");
-        skin.revert("sliderb0").unwrap();
-        assert_eq!(fs::read(skin.dir.join("sliderb0.png")).unwrap(), before);
+        // The freed last number now holds the original of the deleted frame.
+        skin.revert("sliderb9").unwrap();
+        assert_eq!(fs::read(skin.dir.join("sliderb9.png")).unwrap(), before);
         fs::remove_dir_all(&root).unwrap();
     }
 
@@ -780,11 +811,12 @@ mod tests {
         assert_eq!((read("hit100-0.png"), read("hit100-1.png")), (second, first));
         // The editable source moves with its picture.
         assert_eq!(skin.saved_layer("hit100-0").unwrap().1.width(), 2);
-        // A picture the skin came with is restored by revert.
+        // Restoring means this picture, wherever it has moved.
         let before = read("sliderb0.png");
         skin.swap("sliderb0", "sliderb1").unwrap();
-        skin.revert("sliderb0").unwrap();
-        assert_eq!(read("sliderb0.png"), before);
+        skin.revert("sliderb1").unwrap();
+        assert_eq!(read("sliderb1.png"), before, "it keeps its new place");
+        assert_ne!(read("sliderb0.png"), before);
         fs::remove_dir_all(&root).unwrap();
     }
 
@@ -909,6 +941,26 @@ mod tests {
         fs::write(root.join("skin.ini"), "\u{feff}[General]\r\nName: a\r\n").unwrap();
         assert_eq!(ini_get(&skin.read_ini().unwrap(), "General", "Name"), Some("a"));
         fs::remove_dir_all(&root).unwrap();
+    }
+
+    #[test]
+    fn other_capitals_and_huge_pictures() {
+        let dir = std::env::temp_dir().join(format!("osu-skin-editor-caps-{}", std::process::id()));
+        fs::create_dir_all(&dir).unwrap();
+        for name in ["HitCircle.png", "HIT300-0@2X.PNG", "SliderB3.png", "My-Own.png"] {
+            RgbaImage::new(4, 4).save_with_format(dir.join(name), image::ImageFormat::Png).unwrap();
+        }
+        let skin = Skin::open(&dir).unwrap();
+        let stems = skin.stems();
+        assert!(["hitcircle", "sliderb3", "My-Own"].iter().all(|s| stems.contains(*s)), "{stems:?}");
+        // Doubling this would take gigabytes: it is skipped, not attempted.
+        image::GrayImage::new(6000, 10).save(dir.join("cursor.png")).unwrap();
+        assert_eq!(skin.make_sizes().1, 1);
+        assert!(skin.save("cursor", &RgbaImage::new(1, 1), Layer::fit(5000, 10, (1, 1))).is_err());
+        fs::write(dir.join("skin.ini"), b"[Fonts] // \xef\xf0\r\nScorePrefix: fonts\\num\r\n").unwrap();
+        assert!(skin.read_ini().is_err());
+        assert_eq!(ini_get(&skin.read_ini_loosely(), "Fonts", "ScorePrefix"), Some("fonts\\num"));
+        fs::remove_dir_all(&dir).unwrap();
     }
 
     #[test]

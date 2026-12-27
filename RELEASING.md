@@ -1,22 +1,32 @@
 # Как выпускать релизы
 
-## Один раз: выложить проект
+## Один раз: открыть проект
 
-1. Создайте на GitHub пустой публичный репозиторий `osu-skinning-tool` (без README и лицензии, они уже есть).
-2. В папке проекта:
+Репозиторий уже создан: <https://github.com/MasonMyr/Osu-Skinning-Tool>, пока он закрытый.
+
+1. Закоммитьте последние правки и отправьте их:
 
    ```bash
-   git init -b main
-   git add .
+   git add -A
    git status            # target/ в списке быть не должно
    git commit -m "First public version"
-   git remote add origin https://github.com/MasonMyr/osu-skinning-tool.git
    git push -u origin main
    ```
 
-3. Сайт: **Settings → Pages → Deploy from a branch → `main`, папка `/docs`**. Через пару минут он откроется на <https://masonmyr.github.io/osu-skinning-tool/>.
+2. Выпустите первую версию, пока никто не смотрит: так сборка проверится до открытия, а кнопка «Скачать» сразу заработает.
 
-Если назовёте репозиторий иначе, замените адрес в `README.md`, `README.ru.md`, `RELEASING.md`, `Cargo.toml` и `docs/index.html`.
+   ```bash
+   git tag v0.1.0
+   git push origin v0.1.0
+   ```
+
+   Вкладка **Actions** должна стать зелёной, а в **Releases** появиться `osu-skinning-tool.exe`. Скачайте его и запустите.
+
+3. Откройте репозиторий: **Settings → General → Danger Zone → Change visibility → Public**.
+
+4. Включите сайт: **Settings → Pages → Deploy from a branch → `main`, папка `/docs`**. Через пару минут он откроется на <https://masonmyr.github.io/Osu-Skinning-Tool/>.
+
+Если переименуете репозиторий, замените адрес в `README.md`, `README.ru.md`, `RELEASING.md`, `Cargo.toml` и `docs/index.html`.
 
 ## Каждый релиз
 
@@ -29,12 +39,14 @@
 
    Какую цифру менять: `0.1.1` — исправления, `0.2.0` — новые возможности, `1.0.0` — когда считаете программу законченной.
 
+   Та же версия написана в `README.md`, `README.ru.md` и в `docs/index.html` (шаг «Скачайте» на двух языках и подвал): поправьте и там. В приложении она меняется сама. Найти все места: `grep -rn "0\.1\.0" README* docs/index.html`.
+
 2. Запустите `target/release/osu-skin-editor.exe` и пройдитесь по главному: создать скин, вставить картинку, сохранить, открыть «Просмотр», экспортировать `.osk`.
 
 3. Закоммитьте и поставьте тег. Тег — это версия с буквой `v`:
 
    ```bash
-   git add Cargo.toml Cargo.lock
+   git add Cargo.toml Cargo.lock README.md README.ru.md docs/index.html
    git commit -m "Release 0.2.0"
    git tag v0.2.0
    git push origin main v0.2.0

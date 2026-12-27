@@ -71,12 +71,12 @@ impl Config<'_> {
     }
 
     fn number(&self, key: &str, default: f32) -> f32 {
-        self.raw(key).and_then(|v| v.parse().ok()).unwrap_or(default)
+        sane(self.raw(key), default)
     }
 
     /// One entry of a list; like the game, a broken entry counts as zero and a missing one as the default.
     fn entry(&self, key: &str, i: usize, default: f32) -> f32 {
-        self.raw(key).and_then(|v| v.split(',').nth(i)).map_or(default, |v| v.trim().parse().unwrap_or(0.0))
+        self.raw(key).and_then(|v| v.split(',').nth(i)).map_or(default, |v| sane(Some(v.trim()), 0.0))
     }
 
     fn on(&self, key: &str, default: bool) -> bool {
@@ -334,7 +334,9 @@ pub(super) fn show(s: &mut Scene, keys: usize, t: f32, combo_font: &str, combo_o
         if style == 0 || tile < 8.0 {
             s.piece(name, x, top, w, long, Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0)), Color32::WHITE);
         } else {
-            let mut done = 0.0;
+            // Whole tiles above the screen are skipped: from the top by starting later, from the bottom by stopping.
+            let (above, long) = if style == 1 { (((-top / tile).floor() - 1.0).max(0.0) * tile, long) } else { (0.0, bottom - top.max(-tile)) };
+            let mut done = above;
             while done < long {
                 let part = (long - done).min(tile);
                 let share = part / tile;

@@ -109,6 +109,13 @@ impl Robot {
         self.idle();
     }
 
+    /// The "Mute" button in the row of this sound.
+    fn mute(&mut self, sound: &str) {
+        let row = self.find(sound);
+        let button = self.seen.iter().filter(|s| s.0 == "Mute").min_by(|a, b| (a.1.center().y - row.y).abs().total_cmp(&(b.1.center().y - row.y).abs())).unwrap().1.center();
+        self.click_at(button);
+    }
+
     fn write(&mut self, text: &str) {
         self.frame(vec![Event::Text(text.into())], Modifiers::NONE);
         self.idle();
@@ -159,6 +166,7 @@ const OSU: Template = Template { full: true, modes: [true, false, false, false] 
 #[test]
 fn creates_a_skin_from_the_start_screen() {
     let mut r = Robot::new("create");
+    assert!(r.sees(concat!("OST ", env!("CARGO_PKG_VERSION"))));
     r.click("Create skin");
     assert!(r.sees("New skin"));
     // Nothing happens before a name and a mode are given.
@@ -384,9 +392,7 @@ fn imports_checks_and_mutes() {
         }
         r.wheel(list, -200.0);
     }
-    let row = r.find("combobreak");
-    let mute = r.seen.iter().filter(|s| s.0 == "Mute").min_by(|a, b| (a.1.center().y - row.y).abs().total_cmp(&(b.1.center().y - row.y).abs())).unwrap().1.center();
-    r.click_at(mute);
+    r.mute("combobreak");
     r.calm();
     assert!(r.bytes("combobreak.wav").unwrap().starts_with(b"RIFF"));
     r.click("Restore");
@@ -438,4 +444,141 @@ fn survives_random_clicking() {
         assert!(!r.app.status.1 || !r.app.status.0.contains("os error"), "step {step}, {label}: {}", r.app.status.0);
         assert!(r.app.skin.as_ref().is_none_or(|s| s.dir.is_dir()));
     }
+}
+
+#[test]
+fn picks_up_saves_of_another_program() {
+    let mut r = Robot::with_skin("outside", OSU);
+    // A harmless system tool stands in for an image editor: it starts and leaves the file alone.
+    r.app.editor = Some("C:/Windows/System32/attrib.exe".into());
+    let before = r.bytes("hit100.png").unwrap();
+    r.choose("hit100");
+    r.click("Edit in attrib");
+    r.calm();
+    assert_eq!(r.bytes("hit100.png").unwrap(), before, "opening changes nothing by itself");
+    let file = r.skin().dir.join("hit100.png");
+    let mut clock = 5;
+    let mut save = |r: &mut Robot, bytes: &[u8]| {
+        std::fs::write(&file, bytes).unwrap();
+        clock += 5;
+        std::fs::File::options().write(true).open(&file).unwrap().set_modified(std::time::SystemTime::now() + std::time::Duration::from_secs(clock)).unwrap();
+        r.idle();
+        r.idle();
+        r.calm();
+    };
+    let png = |width| {
+        let mut out = std::io::Cursor::new(Vec::new());
+        RgbaImage::from_pixel(width, 20, image::Rgba([1, 2, 3, 255])).write_to(&mut out, image::ImageFormat::Png).unwrap();
+        out.into_inner()
+    };
+    // The other program saves half a file first, then all of it, then a second version.
+    save(&mut r, b"half");
+    save(&mut r, &png(30));
+    assert_eq!(r.skin().image("hit100").unwrap().0.width(), 60, "the @2x size follows");
+    save(&mut r, &png(50));
+    // Each undo goes back by one save, and redo returns the drawing.
+    r.undo();
+    assert_eq!((r.bytes("hit100.png").unwrap(), r.skin().image("hit100").unwrap().0.width()), (png(30), 60));
+    r.undo();
+    r.undo();
+    assert_eq!((r.bytes("hit100.png").unwrap(), r.bytes("hit100@2x.png")), (before.clone(), None));
+    for _ in 0..3 {
+        r.key(Key::Y, Modifiers::COMMAND);
+    }
+    assert_eq!(r.bytes("hit100.png").unwrap(), png(50));
+    r.click("Restore original");
+    r.idle();
+    r.idle();
+    assert_eq!((r.bytes("hit100.png").unwrap(), r.bytes("hit100@2x.png")), (before, None), "our own write is not taken for a save");
+    // A program that does not start changes nothing.
+    r.app.editor = Some(r.root.join("missing.exe"));
+    r.idle();
+    r.click("Edit in missing");
+    assert!(r.app.status.1 && !r.skin().is_edited("hit100"));
+}
+
+/// Needs the network: `cargo test -- --ignored`.
+#[test]
+#[ignore]
+fn looks_for_skins_online() {
+    let mut r = Robot::new("online");
+    r.click("Find skins online");
+    for _ in 0..40 {
+        if r.sees("get in browser") {
+            break;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(500));
+        r.idle();
+    }
+    assert!(r.sees("get in browser"), "{:?}", r.seen);
+    r.click("mania");
+    assert!(r.sees("The site only has osu!standard screenshots"));
+    r.click("← Back");
+    assert!(r.sees("Create skin"));
+}
+
+#[test]
+fn undoes_sounds_and_digit_overlap() {
+    let mut r = Robot::with_skin("sounds", OSU);
+    let file = r.skin().dir.join("normal-hitnormal.wav");
+    std::fs::write(&file, "mine").unwrap();
+    r.click("Sounds");
+    r.mute("normal-hitnormal");
+    r.calm();
+    assert!(r.bytes("normal-hitnormal.wav").unwrap().starts_with(b"RIFF"));
+    r.undo();
+    assert_eq!(r.bytes("normal-hitnormal.wav").unwrap(), b"mine");
+    r.key(Key::Y, Modifiers::COMMAND);
+    assert!(r.bytes("normal-hitnormal.wav").unwrap().starts_with(b"RIFF"));
+    // Drawing digits resets the overlap; the same undo returns it.
+    std::fs::write(r.skin().dir.join("skin.ini"), "[Fonts]\r\nHitCircleOverlap: 7\r\n").unwrap();
+    r.app.refresh();
+    r.click("Element");
+    r.choose("default-3");
+    r.click("All digits from a font…");
+    r.click("Create · 10");
+    let overlap = |r: &Robot| skin::ini_get(r.app.ini.as_ref().unwrap(), "Fonts", "HitCircleOverlap").unwrap().to_string();
+    assert_eq!((overlap(&r).as_str(), r.app.ini_dirty), ("0", true));
+    r.undo();
+    assert_eq!((overlap(&r).as_str(), r.app.ini_dirty), ("7", false));
+}
+
+#[test]
+fn asks_when_another_program_changed_skin_ini() {
+    let mut r = Robot::with_skin("conflict", OSU);
+    let theirs = "[General]\r\nName: theirs\r\n";
+    for (answer, name) in [("Mine", "mine"), ("The one in the file", "theirs")] {
+        r.click("skin.ini");
+        r.click("7K");
+        std::fs::write(r.skin().dir.join("skin.ini"), theirs).unwrap();
+        r.click("Save skin.ini");
+        assert_eq!(r.bytes("skin.ini").unwrap(), theirs.as_bytes(), "nothing is overwritten without asking");
+        r.click(answer);
+        let text = String::from_utf8(r.bytes("skin.ini").unwrap()).unwrap();
+        assert_eq!((skin::ini_get(&text, "General", "Name"), r.app.ini_dirty), (Some(name), false));
+        assert_eq!(r.app.ini.as_ref().unwrap(), &text);
+        std::fs::write(r.skin().dir.join("skin.ini"), skin::default_ini("mine")).unwrap();
+        r.app.load_ini();
+    }
+}
+
+#[test]
+fn failed_undo_can_be_repeated() {
+    let mut r = Robot::with_skin("retry", OSU);
+    let before = r.bytes("hit50.png").unwrap();
+    r.choose("hit50");
+    r.click("Make blank");
+    let file = r.skin().dir.join("hit50.png");
+    let lock = |on: bool| {
+        let mut p = std::fs::metadata(&file).unwrap().permissions();
+        p.set_readonly(on);
+        std::fs::set_permissions(&file, p).unwrap();
+    };
+    lock(true);
+    r.undo();
+    assert!(r.app.status.1);
+    lock(false);
+    r.undo();
+    r.calm();
+    assert_eq!(r.bytes("hit50.png").unwrap(), before);
 }

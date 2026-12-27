@@ -113,15 +113,15 @@ fn write(skin: &Skin, font: &FontVec, sets: &[&Set], size: f32, style: &Style) -
 impl App {
     pub(super) fn open_digits(&mut self) {
         let Some(skin) = &self.skin else { return };
-        let ini = self.ini.as_deref().unwrap_or("");
+        let ini = self.settings();
         // A prefix may name a folder, but never one outside the skin.
         let prefix = |key: &str, default: &str| skin::ini_get(ini, "Fonts", key).map(|v| v.replace('\\', "/")).filter(|v| !v.is_empty() && skin::inside(v)).unwrap_or(default.into());
-        let overlap = |key: &'static str| skin::ini_get(ini, "Fonts", key).and_then(|v| v.parse().ok()).map(|v: f32| (key, v));
+        let overlap = |key: &'static str| skin::ini_get(ini, "Fonts", key).and_then(|v| v.parse().ok()).filter(|v: &f32| v.is_finite()).map(|v| (key, v));
         let (circle, score, combo) = (prefix("HitCirclePrefix", "default"), prefix("ScorePrefix", "score"), prefix("ComboPrefix", "score"));
         let set = |label: &str, prefix: String, signs: bool, overlap, on: bool| {
             let zero = format!("{prefix}-0");
             let shown = skin.image(&zero).filter(|i| i.0.height() > 2).or_else(|| skin.original(&zero));
-            let height = shown.map_or(46.0, |(img, factor)| img.height() as f32 / factor);
+            let height = shown.map_or(46.0, |(img, factor)| (img.height() as f32 / factor).min(512.0));
             Set { label: label.into(), prefix, signs, overlap, height, on }
         };
         let chosen = self.selected.as_deref().and_then(|s| s.rsplit_once('-')).map(|s| s.0.to_string());
@@ -196,7 +196,7 @@ impl App {
                     ui.label(RichText::new(format!("{}-0…9", set.prefix)).monospace().color(theme::FOG));
                 });
             }
-            let pulled = d.sets.iter().any(|s| s.on && s.overlap.is_some_and(|o| o.1 > 0.0));
+            let pulled = self.ini.is_ok() && d.sets.iter().any(|s| s.on && s.overlap.is_some_and(|o| o.1 > 0.0));
             if pulled {
                 ui.checkbox(&mut d.reset_overlap, tr!("Set the digit overlap in skin.ini to 0", "Обнулить наложение цифр в skin.ini")).on_hover_text(tr!("It was tuned for the old digits and would push the new ones into each other", "Оно подобрано под старые цифры, новые налезут друг на друга"));
             }
@@ -228,9 +228,14 @@ impl App {
         let made = self.on_disk("", stems, |skin| write(skin, &font, &sets, d.size, &d.style))?;
         let mut message = trf!("Digits drawn: {made}. Undo with Ctrl+Z", "Нарисовано цифр и знаков: {made}. Отмена: Ctrl+Z");
         if let (true, Ok(ini)) = (d.reset_overlap, &mut self.ini) {
-            let keys: Vec<&str> = sets.iter().filter_map(|s| s.overlap).filter(|o| o.1 > 0.0).map(|o| o.0).collect();
+            let keys: Vec<&'static str> = sets.iter().filter_map(|s| s.overlap).filter(|o| o.1 > 0.0).map(|o| o.0).collect();
+            let old: Vec<(&'static str, String)> = keys.iter().map(|k| (*k, skin::ini_get(ini, "Fonts", k).unwrap_or("0").to_string())).collect();
             for key in &keys {
                 *ini = skin::ini_set(ini, "Fonts", key, "0");
+            }
+            // The same Ctrl+Z returns the overlap.
+            if let Some(step) = self.undo.last_mut() {
+                step.fonts = old;
             }
             if !keys.is_empty() {
                 self.ini_dirty = true;

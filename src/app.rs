@@ -67,6 +67,7 @@ pub struct App {
     selected: Option<String>,
     edits: HashMap<String, Edit>,
     undo: Vec<disk::Step>,
+    redo: Vec<disk::Step>,
     /// State before the gesture in progress; pushed to `undo` when it ends.
     pending: Option<(String, Option<Edit>)>,
     base: Option<Base>,
@@ -75,6 +76,11 @@ pub struct App {
     cache: preview::Cache,
     ini: Result<String, String>,
     ini_dirty: bool,
+    /// skin.ini as it was last read or written, to notice changes by other programs.
+    ini_disk: String,
+    /// Readable even when the file is not UTF-8 and cannot be edited.
+    ini_view: String,
+    ini_conflict: bool,
     /// The skin.ini reference popup and its search field.
     ini_help: bool,
     ini_search: String,
@@ -167,6 +173,7 @@ impl App {
             selected: None,
             edits: HashMap::new(),
             undo: Vec::new(),
+            redo: Vec::new(),
             pending: None,
             base: None,
             tab: Tab::Editor,
@@ -174,6 +181,9 @@ impl App {
             cache: Default::default(),
             ini: Ok(String::new()),
             ini_dirty: false,
+            ini_disk: String::new(),
+            ini_view: String::new(),
+            ini_conflict: false,
             ini_help: false,
             ini_search: String::new(),
             text: None,
@@ -229,7 +239,6 @@ impl App {
     fn open(&mut self, skin: Result<Skin, String>) {
         match skin {
             Ok(skin) => {
-                self.ini = skin.read_ini();
                 self.stems = skin.stems();
                 self.say(Ok(trf!("Opened skin {}", "Открыт скин {}", skin.dir.file_name().unwrap_or_default().to_string_lossy())));
                 self.skin = Some(skin);
@@ -241,10 +250,11 @@ impl App {
                 self.report = None;
                 self.edits.clear();
                 self.undo.clear();
+                self.redo.clear();
                 self.pending = None;
                 self.base = None;
                 self.selected = None;
-                self.ini_dirty = false;
+                self.load_ini();
                 self.cache = Default::default();
                 self.watched.clear();
             }
@@ -260,8 +270,9 @@ impl App {
         self.thumbs.clear();
         self.base = None;
         self.report = None;
-        // Our own writes are not saves of the other program.
-        self.forget_own_writes();
+        if !self.ini_dirty {
+            self.load_ini();
+        }
     }
 
     /// Is the element, or its animation, in the skin?
@@ -326,7 +337,7 @@ impl App {
     fn add_layer(&mut self, ctx: &egui::Context, name: String, img: RgbaImage, layer: Layer) {
         let texture = texture(ctx, "layer", &img);
         let old = self.edits.insert(name.clone(), Edit { layer, src: Arc::new(img), texture, colour: compose::PLAIN, dirty: true });
-        self.push_undo(disk::Step::Edit(name, old));
+        self.push_undo(disk::Step::edit(name, old));
     }
 
     /// Makes the element's own picture editable, to recolour, crop or move it.
@@ -356,10 +367,72 @@ impl App {
     }
 
     fn save_ini(&mut self) {
-        let (Some(skin), Ok(text), true) = (&self.skin, &self.ini, self.ini_dirty) else { return };
-        let result = skin.write_ini(text);
-        self.ini_dirty = result.is_err();
-        self.say(result.map(|()| tr!("skin.ini saved", "skin.ini сохранён").to_string()));
+        if self.ini_dirty && self.ini.is_ok() {
+            let result = self.store_ini();
+            self.say(result.map(|()| tr!("skin.ini saved", "skin.ini сохранён").to_string()));
+        }
+    }
+
+    fn load_ini(&mut self) {
+        let Some(skin) = &self.skin else { return };
+        self.ini = skin.read_ini();
+        self.ini_view = skin.read_ini_loosely();
+        self.ini_disk = self.ini.clone().unwrap_or_default();
+        self.ini_dirty = false;
+    }
+
+    /// Settings of the skin for everything but the editor of the file itself.
+    fn settings(&self) -> &str {
+        self.ini.as_deref().unwrap_or(&self.ini_view)
+    }
+
+    /// Writes skin.ini unless another program changed it meanwhile; then the user decides.
+    fn store_ini(&mut self) -> Result<(), String> {
+        let (Some(skin), Ok(text)) = (&self.skin, &self.ini) else { return Ok(()) };
+        if skin.read_ini()? != self.ini_disk {
+            self.ini_conflict = true;
+            self.leave = None;
+            return Err(tr!("skin.ini was changed by another program", "skin.ini изменён другой программой").into());
+        }
+        skin.write_ini(text)?;
+        self.ini_disk = text.clone();
+        self.ini_dirty = false;
+        Ok(())
+    }
+
+    fn conflict_dialog(&mut self, ctx: &egui::Context) {
+        if !self.ini_conflict {
+            return;
+        }
+        let modal = egui::Modal::new(egui::Id::unique("ini-conflict")).frame(theme::card()).show(ctx, |ui| {
+            ui.set_width(460.0);
+            ui.label(RichText::new(tr!("skin.ini was changed by another program", "skin.ini изменён другой программой")).heading());
+            ui.colored_label(theme::ASH, tr!("Your edits here and the changes in the file cannot both stay. Which version do you want?", "Правки здесь и изменения в файле не могут остаться вместе. Какую версию оставить?"));
+            ui.horizontal(|ui| {
+                if theme::primary(ui, tr!("Mine", "Мою")).clicked() {
+                    self.ini_conflict = false;
+                    match self.skin.as_ref().map(|s| s.read_ini()) {
+                        Some(Ok(now)) => {
+                            self.ini_disk = now;
+                            self.save_ini();
+                        }
+                        Some(Err(e)) => self.say(Err(e)),
+                        None => {}
+                    }
+                }
+                if theme::ghost(ui, tr!("The one in the file", "Ту, что в файле")).clicked() {
+                    self.ini_conflict = false;
+                    self.load_ini();
+                    self.cache = Default::default();
+                }
+                if theme::ghost(ui, tr!("Decide later", "Решить позже")).clicked() {
+                    self.ini_conflict = false;
+                }
+            });
+        });
+        if modal.should_close() {
+            self.ini_conflict = false;
+        }
     }
 
     fn save_all(&mut self) {
@@ -372,10 +445,9 @@ impl App {
                 result = Err(e);
             }
         }
-        if let (Some(skin), true, Ok(text)) = (&self.skin, self.ini_dirty, &self.ini) {
-            match skin.write_ini(text) {
-                Ok(()) => self.ini_dirty = false,
-                Err(e) => result = Err(e),
+        if self.ini_dirty {
+            if let Err(e) = self.store_ini() {
+                result = Err(e);
             }
         }
         self.refresh();
@@ -390,6 +462,7 @@ impl App {
                 self.watched.clear();
                 self.edits.clear();
                 self.undo.clear();
+                self.redo.clear();
                 self.pending = None;
                 self.ini_dirty = false;
                 self.base = None;
@@ -447,6 +520,7 @@ impl App {
 
     fn home(&mut self, ui: &mut egui::Ui) {
         ui.horizontal(|ui| {
+            ui.label(RichText::new(concat!("OST ", env!("CARGO_PKG_VERSION"))).monospace().color(theme::FOG));
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                 if theme::ghost(ui, tr!("Русский", "English")).clicked() {
                     lang::toggle();
@@ -740,9 +814,9 @@ impl App {
                 ui.set_width(ui.available_width());
                 ui.label(RichText::new(tr!("Canvas", "Холст")).family(theme::bold()));
                 ui.horizontal(|ui| {
-                    changed |= ui.add(egui::DragValue::new(&mut l.w).range(1..=8192).clamp_existing_to_range(false)).changed();
+                    changed |= ui.add(egui::DragValue::new(&mut l.w).range(1..=skin::LARGEST / 2).clamp_existing_to_range(false)).changed();
                     ui.colored_label(theme::FOG, "×");
-                    changed |= ui.add(egui::DragValue::new(&mut l.h).range(1..=8192).clamp_existing_to_range(false)).changed();
+                    changed |= ui.add(egui::DragValue::new(&mut l.h).range(1..=skin::LARGEST / 2).clamp_existing_to_range(false)).changed();
                 });
                 changed |= ui.checkbox(&mut l.keep_base, tr!("Keep original underneath", "Оставить оригинал снизу")).changed();
             });
@@ -769,13 +843,13 @@ impl App {
             if ui.add_enabled_ui(dirty, |ui| theme::primary(ui, tr!("Save", "Сохранить"))).inner.on_hover_text("Ctrl+S").clicked() {
                 self.save_current();
             }
-            if ui.add_enabled_ui(!self.undo.is_empty() || self.pending.is_some(), |ui| theme::ghost(ui, tr!("Undo", "Отменить"))).inner.on_hover_text("Ctrl+Z").clicked() {
+            if ui.add_enabled_ui(!self.undo.is_empty() || self.pending.is_some(), |ui| theme::ghost(ui, tr!("Undo", "Отменить"))).inner.on_hover_text(tr!("Ctrl+Z, again with Ctrl+Y", "Ctrl+Z, вернуть: Ctrl+Y")).clicked() {
                 self.undo_step();
             }
             if dirty && theme::ghost(ui, tr!("Discard edits", "Убрать правки")).clicked() {
                 let old = self.edits.remove(&name);
                 self.pending = None;
-                self.push_undo(disk::Step::Edit(name.clone(), old));
+                self.push_undo(disk::Step::edit(name.clone(), old));
                 self.base = None;
             }
             if !absent && self.skin.as_ref().is_some_and(|s| s.is_edited(&name)) && theme::ghost(ui, tr!("Restore original", "Вернуть как было")).on_hover_text(tr!("Bring back the files from before the first save", "Восстановить файлы, бывшие до первого сохранения")).clicked() {
@@ -1025,8 +1099,13 @@ impl App {
                 _ => {}
             }
         }
-        if self.tab == Tab::Editor && !ctx.egui_wants_keyboard_input() && ctx.input_mut(|i| i.consume_key(egui::Modifiers::COMMAND, egui::Key::Z)) {
-            self.undo_step();
+        if self.skin.is_some() && self.tab != Tab::Ini && !ctx.egui_wants_keyboard_input() {
+            let ctrl_shift = egui::Modifiers::COMMAND | egui::Modifiers::SHIFT;
+            if ctx.input_mut(|i| i.consume_key(ctrl_shift, egui::Key::Z) || i.consume_key(egui::Modifiers::COMMAND, egui::Key::Y)) {
+                self.redo_step();
+            } else if ctx.input_mut(|i| i.consume_key(egui::Modifiers::COMMAND, egui::Key::Z)) {
+                self.undo_step();
+            }
         }
         self.prepare(&ctx);
         if let Some(path) = ctx.input(|i| i.raw.dropped_files.first().map(|f| f.path().to_path_buf())) {
@@ -1041,6 +1120,7 @@ impl App {
         }
         self.sync_colour(&ctx);
         self.poll_external(&ctx);
+        self.conflict_dialog(&ctx);
         self.text_dialog(&ctx);
         self.digits_dialog(&ctx);
 
@@ -1114,7 +1194,7 @@ impl App {
                             ui.ctx().request_repaint();
                         }
                         if let Some(skin) = &self.skin {
-                            let ini = self.ini.as_deref().unwrap_or("");
+                            let ini = self.ini.as_deref().unwrap_or(&self.ini_view);
                             let view = preview::View { scene: self.scene, keys: &mut self.mania_keys, time: self.clock, backdrop: self.backdrop.as_ref().map(|b| (b, self.dim)) };
                             preview::show(ui, skin, &mut self.cache, ini, view);
                         }
@@ -1126,7 +1206,7 @@ impl App {
         // A finished gesture becomes one undo step.
         if !ctx.input(|i| i.pointer.any_down() || i.smooth_scroll_delta() != Vec2::ZERO) {
             if let Some(step) = self.pending.take() {
-                self.push_undo(disk::Step::Edit(step.0, step.1));
+                self.push_undo(disk::Step::edit(step.0, step.1));
             }
         }
     }

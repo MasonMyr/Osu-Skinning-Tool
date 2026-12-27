@@ -306,16 +306,12 @@ impl App {
             let picked = std::mem::take(&mut self.picked);
             let stems = picked.iter().flat_map(|name| self.family(name).into_iter().chain(source.frames(name))).collect();
             let result = self.on_disk("", stems, |skin| picked.iter().try_for_each(|name| skin.import_element(&source, name)));
-            self.say(result.map(|()| trf!("Elements copied: {}. Undo with Ctrl+Z on the Element tab", "Перенесено элементов: {}. Отмена: Ctrl+Z на вкладке «Элемент»", picked.len())));
+            self.say(result.map(|()| trf!("Elements copied: {}. Undo with Ctrl+Z", "Перенесено элементов: {}. Отмена: Ctrl+Z", picked.len())));
         }
         if sounds {
-            let mut result = Ok(tr!("Sounds copied", "Звуки перенесены").to_string());
-            for name in source.sounds() {
-                if let Some(Err(e)) = source.sound(&name).map(|p| self.skin.as_ref().unwrap().replace_sound(&name, &p)) {
-                    result = Err(e);
-                }
-            }
-            self.say(result);
+            let names = source.sounds();
+            let result = self.on_sounds(&names, |skin| names.iter().try_for_each(|name| source.sound(name).map_or(Ok(()), |p| skin.replace_sound(name, &p))));
+            self.say(result.map(|()| tr!("Sounds copied. Undo with Ctrl+Z", "Звуки перенесены. Отмена: Ctrl+Z").to_string()));
         }
     }
 
@@ -405,11 +401,11 @@ impl App {
             self.player.play(&path).err().map(Err)
         } else if let Some(name) = replace {
             let file = rfd::FileDialog::new().add_filter(tr!("Sound", "Звук"), &sound::EXTENSIONS).pick_file();
-            file.map(|f| skin.replace_sound(&name, &f).map(|()| trf!("{name}: replaced", "{name}: заменён")))
+            file.map(|f| self.on_sounds(&[name.clone()], |skin| skin.replace_sound(&name, &f)).map(|()| trf!("{name}: replaced", "{name}: заменён")))
         } else if let Some(name) = silence {
-            Some(skin.silence_sound(&name).map(|()| trf!("{name}: now muted", "{name}: теперь без звука")))
+            Some(self.on_sounds(&[name.clone()], |skin| skin.silence_sound(&name)).map(|()| trf!("{name}: now muted", "{name}: теперь без звука")))
         } else {
-            revert.map(|name: String| skin.revert_sound(&name).map(|()| trf!("{name}: restored", "{name}: восстановлен")))
+            revert.map(|name: String| self.on_sounds(&[name.clone()], |skin| skin.revert_sound(&name)).map(|()| trf!("{name}: restored", "{name}: восстановлен")))
         };
         if let Some(result) = result {
             self.say(result);

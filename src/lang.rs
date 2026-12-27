@@ -39,36 +39,58 @@ pub fn toggle() {
     }
 }
 
-/// Element and sound group names are Russian in the data (the template folders are named so).
+/// Name of an element or sound group. In the data they are English, like the folders in `src/templates`.
 pub fn group(name: &str) -> &str {
-    if ru() {
-        return name;
-    }
-    match name {
-        "Клавиши" => "Keys",
-        "Ноты" => "Notes",
-        "Оценки" => "Judgements",
-        "Поле" => "Stage",
-        "Эффекты" => "Effects",
-        "Барабан" => "Drum",
-        "Меню" => "Menu",
-        "Результаты" => "Results",
-        "Хитсаунды" => "Hitsounds",
-        "Игра" => "Gameplay",
-        "Прочее" => "Other",
-        "Выбор песни" => "Song select",
-        _ => name,
-    }
+    if ru() { russian(name).unwrap_or(name) } else { name }
+}
+
+fn russian(name: &str) -> Option<&'static str> {
+    Some(match name {
+        "Catcher" => "Ловец",
+        "Countdown" => "Обратный отсчёт",
+        "Cursor" => "Курсор",
+        "Drum" => "Барабан",
+        "Effects" => "Эффекты",
+        "Fruits" => "Фрукты",
+        "Gameplay" => "Игра",
+        "Grade Indicator" => "Маленькие оценки",
+        "Hitburst" => "Результаты попаданий",
+        "Hitcircle" => "Круги",
+        "Hitcircle number" => "Номера на кругах",
+        "Hitobject" => "Ноты",
+        "Hitsounds" => "Хитсаунды",
+        "Inputoverlay" => "Клавиши на экране",
+        "Judgements" => "Оценки",
+        "Keys" => "Клавиши",
+        "Leaderboard Entry Number" => "Цифры таблицы рекордов",
+        "Menu" => "Меню",
+        "Mod Icon" => "Моды",
+        "Notes" => "Ноты",
+        "Other" => "Прочее",
+        "Pause Screen" => "Пауза",
+        "Pippidon" => "Pippidon",
+        "Playfield" => "Игровое поле",
+        "Results" => "Результаты",
+        "Score Number" => "Цифры счёта",
+        "Scorebar" => "Полоса здоровья",
+        "Section Indicator" => "Итог отрезка",
+        "Slidertrack" => "Слайдер",
+        "Song select" => "Выбор песни",
+        "Spinner" => "Спиннер",
+        "Stage" => "Поле",
+        "taiko" => "taiko",
+        _ => return None,
+    })
 }
 
 #[cfg(test)]
 mod tests {
     #[test]
-    fn every_group_has_an_english_name() {
+    fn every_group_is_english_and_translated() {
         let elements = crate::catalog::elements();
         let groups = elements.iter().map(|e| e.group.as_str()).chain(crate::sound::KNOWN.iter().map(|g| g.0));
         for g in groups {
-            assert!(super::group(g).is_ascii(), "no English name for {g}");
+            assert!(g.is_ascii() && super::russian(g).is_some(), "{g}");
         }
     }
 }

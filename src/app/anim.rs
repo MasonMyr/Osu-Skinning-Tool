@@ -44,7 +44,7 @@ impl App {
         // The first missing number: a frame removed here can still be brought back.
         let next = format!("{base}{sep}{}", frames.len());
         let removed = skin.is_edited(&next) && skin.original(&next).is_some();
-        let fps = preview::frame_rate(self.ini.as_deref().unwrap_or(""), frames.len());
+        let fps = preview::frame_rate(self.settings(), frames.len());
         let has_static = skin.has(base);
         let (mut action, mut pick) = (None, None);
         ui.horizontal(|ui| {

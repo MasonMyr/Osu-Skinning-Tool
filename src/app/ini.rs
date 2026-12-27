@@ -200,10 +200,7 @@ impl App {
             self.save_ini();
         }
         if reload {
-            if let Some(skin) = &self.skin {
-                self.ini = skin.read_ini();
-            }
-            self.ini_dirty = false;
+            self.load_ini();
             self.cache = Default::default();
         }
     }

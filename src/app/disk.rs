@@ -1,19 +1,32 @@
-//! The single way the app changes picture files: undoable, and rolled back when it fails half way.
+//! The single way the app changes picture and sound files: undoable, redoable, and rolled back when
+//! it fails half way.
 use super::{App, Edit};
-use crate::{catalog, skin::{Skin, Snapshot}};
+use crate::{catalog, skin::{self, Skin, Snapshot}};
 use std::collections::BTreeSet;
 
-/// One Ctrl+Z.
-pub enum Step {
-    /// The placement of an element before a change.
-    Edit(String, Option<Edit>),
-    /// Files and placements before something was written to disk.
-    // shortcut: kept in memory; spill to .editor if long sessions with huge pictures need too much of it.
-    Disk { name: String, files: Snapshot, edits: Vec<(String, Option<Edit>)> },
+/// One Ctrl+Z or Ctrl+Y: how things were on the other side of a change.
+// shortcut: kept in memory; spill to .editor if long sessions with huge pictures need too much of it.
+pub struct Step {
+    name: String,
+    /// Elements whose files are in `files`.
+    stems: BTreeSet<String>,
+    files: Option<Snapshot>,
+    /// Placements in the editor.
+    edits: Vec<(String, Option<Edit>)>,
+    /// Keys of [Fonts] in skin.ini and their values.
+    pub fonts: Vec<(&'static str, String)>,
+}
+
+impl Step {
+    /// A change of placement only; nothing on disk is touched.
+    pub fn edit(name: String, old: Option<Edit>) -> Self {
+        Step { name: name.clone(), stems: BTreeSet::new(), files: None, edits: vec![(name, old)], fonts: Vec::new() }
+    }
 }
 
 impl App {
     pub(super) fn push_undo(&mut self, step: Step) {
+        self.redo.clear();
         self.undo.push(step);
         if self.undo.len() > 200 {
             self.undo.remove(0);
@@ -23,26 +36,37 @@ impl App {
     /// Runs `op`, which may touch the files of `stems`. Their placements in the editor are dropped,
     /// because the pictures under them changed. On an error everything is put back.
     pub(super) fn on_disk<T>(&mut self, name: &str, stems: BTreeSet<String>, op: impl FnOnce(&Skin) -> Result<T, String>) -> Result<T, String> {
+        let files = self.skin.as_ref().ok_or_else(String::new)?.snapshot(&stems)?;
+        self.change(name, stems, files, None, op)
+    }
+
+    /// The same for sounds.
+    pub(super) fn on_sounds<T>(&mut self, names: &[String], op: impl FnOnce(&Skin) -> Result<T, String>) -> Result<T, String> {
+        let files = self.skin.as_ref().ok_or_else(String::new)?.snapshot_sounds(names)?;
+        self.change("", BTreeSet::new(), files, None, op)
+    }
+
+    /// `files` is what to go back to if `op` fails. Undo goes back to `before` when another program
+    /// had already changed the files by now.
+    pub(super) fn change<T>(&mut self, name: &str, stems: BTreeSet<String>, files: Snapshot, before: Option<Snapshot>, op: impl FnOnce(&Skin) -> Result<T, String>) -> Result<T, String> {
         let skin = self.skin.as_ref().ok_or_else(String::new)?;
-        let files = skin.snapshot(&stems)?;
         let result = op(skin);
-        match &result {
-            Ok(_) => {
-                if let Some((name, old)) = self.pending.take() {
-                    self.push_undo(Step::Edit(name, old));
-                }
-                let edits = stems.into_iter().map(|s| { let e = self.edits.remove(&s); (s, e) }).collect();
-                self.push_undo(Step::Disk { name: name.to_string(), files, edits });
-            }
-            Err(e) => {
-                if let Err(also) = files.restore() {
-                    self.refresh();
-                    return Err(format!("{e}; {also}"));
-                }
-            }
+        let failed = match &result {
+            Ok(_) => None,
+            Err(e) => match files.restore() {
+                Ok(()) => return result,
+                Err(also) => Some(format!("{e}; {also}")),
+            },
+        };
+        if let Some((name, old)) = self.pending.take() {
+            self.push_undo(Step::edit(name, old));
         }
+        // After a rollback that failed too, the step stays: Ctrl+Z tries again once the file is free.
+        let edits = stems.iter().map(|s| (s.clone(), self.edits.remove(s))).collect();
+        self.push_undo(Step { name: name.to_string(), stems: stems.clone(), files: Some(before.unwrap_or(files)), edits, fonts: Vec::new() });
         self.refresh();
-        result
+        self.rewatch(&stems);
+        failed.map_or(result, Err)
     }
 
     /// Every file `op` on this one element may touch.
@@ -61,33 +85,70 @@ impl App {
         Ok(())
     }
 
+    /// Goes to the state in `step` and returns the way back. If files cannot be written the step is
+    /// handed back, because it may hold the only copy of a picture.
+    fn travel(&mut self, step: Step) -> Result<Step, Box<(Step, String)>> {
+        let mut back = Step { name: step.name.clone(), stems: step.stems.clone(), files: None, edits: Vec::new(), fonts: Vec::new() };
+        if let Some(files) = &step.files {
+            match files.again().and_then(|now| files.restore().map(|()| now)) {
+                Ok(now) => back.files = Some(now),
+                Err(e) => return Err(Box::new((step, e))),
+            }
+        }
+        for (stem, old) in step.edits {
+            let now = match old {
+                // Without files in the step the picture on disk is a different one.
+                Some(e) => self.edits.insert(stem.clone(), Edit { dirty: e.dirty || step.files.is_none(), ..e }),
+                None => self.edits.remove(&stem),
+            };
+            back.edits.push((stem, now));
+        }
+        if let Ok(text) = &mut self.ini {
+            for (key, value) in step.fonts {
+                back.fonts.push((key, skin::ini_get(text, "Fonts", key).unwrap_or("0").to_string()));
+                *text = skin::ini_set(text, "Fonts", key, &value);
+            }
+            self.ini_dirty = *text != self.ini_disk;
+        }
+        Ok(back)
+    }
+
     pub(super) fn undo_step(&mut self) {
         if let Some((name, old)) = self.pending.take() {
-            self.push_undo(Step::Edit(name, old));
+            self.push_undo(Step::edit(name, old));
         }
-        let name = match self.undo.pop() {
-            None => return,
-            Some(Step::Edit(name, old)) => {
-                match old {
-                    Some(e) => self.edits.insert(name.clone(), Edit { dirty: true, ..e }),
-                    None => self.edits.remove(&name),
-                };
-                self.base = None;
-                name
+        if let Some(step) = self.undo.pop() {
+            self.walk(step, false);
+        }
+    }
+
+    pub(super) fn redo_step(&mut self) {
+        if let Some(step) = self.redo.pop() {
+            self.walk(step, true);
+        }
+    }
+
+    fn walk(&mut self, step: Step, forward: bool) {
+        let (name, on_disk, stems) = (step.name.clone(), step.files.is_some(), step.stems.clone());
+        let (from, to) = if forward { (true, false) } else { (false, true) };
+        let result = match self.travel(step) {
+            Ok(back) => {
+                if to { self.redo.push(back) } else { self.undo.push(back) }
+                Ok(())
             }
-            Some(Step::Disk { name, files, edits }) => {
-                let result = files.restore();
-                for (stem, old) in edits {
-                    match old {
-                        Some(e) => self.edits.insert(stem, e),
-                        None => self.edits.remove(&stem),
-                    };
-                }
-                self.refresh();
-                self.say(result.map(|()| trf!("{name}: files put back", "{name}: файлы возвращены")));
-                name
+            Err(failed) => {
+                let (step, e) = *failed;
+                if from { self.redo.push(step) } else { self.undo.push(step) }
+                Err(e)
             }
         };
+        self.base = None;
+        if on_disk {
+            self.refresh();
+            self.rewatch(&stems);
+            let what = if name.is_empty() { tr!("the last change", "последнее изменение").to_string() } else { name.clone() };
+            self.say(result.map(|()| if forward { trf!("Done again: {what}", "Повторено: {what}") } else { trf!("Undone: {what}. Ctrl+Y does it again", "Отменено: {what}. Повторить: Ctrl+Y") }));
+        }
         if !name.is_empty() {
             self.selected = Some(name);
         }
@@ -95,7 +156,7 @@ impl App {
 
     pub(super) fn delete(&mut self, name: &str) {
         let result = self.on_disk(name, self.family(name), |skin| skin.delete(name));
-        self.say(result.map(|()| trf!("{name}: deleted, the game shows its default. Ctrl+Z brings it back", "{name}: удалён, игра покажет стандартный. Вернуть: Ctrl+Z")));
+        self.say(result.map(|()| trf!("{name}: deleted, the game shows its default. Undo with Ctrl+Z", "{name}: удалён, игра покажет стандартный. Вернуть: Ctrl+Z")));
     }
 
     /// Puts a deleted element back, or adds the standard picture of one the skin never had.
