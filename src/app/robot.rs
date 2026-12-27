@@ -1,0 +1,441 @@
+//! Drives the real interface without a window: finds buttons by their text, clicks, types, drags,
+//! and checks what ended up on disk. Native file dialogs are the only thing it cannot reach.
+use super::*;
+use crate::catalog::Template;
+use egui::{Event, Key, Modifiers, PointerButton, RawInput, Shape};
+
+struct Robot {
+    ctx: egui::Context,
+    app: App,
+    time: f64,
+    root: PathBuf,
+    /// Text on the screen after the last frame, bottom layer first.
+    seen: Vec<(String, Rect)>,
+}
+
+fn collect(shape: &Shape, clip: Rect, out: &mut Vec<(String, Rect)>) {
+    match shape {
+        Shape::Vec(all) => all.iter().for_each(|s| collect(s, clip, out)),
+        Shape::Text(t) => {
+            let rect = t.galley.rect.translate(t.pos.to_vec2());
+            if clip.contains(rect.center()) {
+                out.push((t.galley.text().to_string(), rect));
+            }
+        }
+        _ => {}
+    }
+}
+
+impl Robot {
+    fn new(tag: &str) -> Self {
+        let root = std::env::temp_dir().join(format!("osu-skin-editor-robot-{tag}-{}", std::process::id()));
+        std::fs::create_dir_all(&root).unwrap();
+        let ctx = egui::Context::default();
+        let mut app = App::new(&ctx);
+        app.skins_dir = root.clone();
+        let mut robot = Robot { ctx, app, time: 1.0, root, seen: Vec::new() };
+        robot.idle();
+        robot
+    }
+
+    /// A robot with an open skin made by the program itself.
+    fn with_skin(tag: &str, template: Template) -> Self {
+        let mut robot = Robot::new(tag);
+        let skin = Skin::create(&robot.root, "mine", template);
+        robot.app.open(skin);
+        robot.idle();
+        robot
+    }
+
+    fn frame(&mut self, mut events: Vec<Event>, modifiers: Modifiers) {
+        events.insert(0, Event::ModifiersChanged(modifiers));
+        self.time += 0.1;
+        let input = RawInput { screen_rect: Some(Rect::from_min_size(Pos2::ZERO, vec2(1360.0, 840.0))), time: Some(self.time), events, focused: true, ..Default::default() };
+        let app = &mut self.app;
+        let mut out = self.ctx.run_ui(input, |ui| app.frame(ui));
+        out.textures_delta.clear();
+        self.seen.clear();
+        for s in &out.shapes {
+            collect(&s.shape, s.clip_rect, &mut self.seen);
+        }
+    }
+
+    /// Lets animations finish.
+    fn idle(&mut self) {
+        (0..8).for_each(|_| self.frame(Vec::new(), Modifiers::NONE));
+    }
+
+    fn sees(&self, text: &str) -> bool {
+        self.seen.iter().any(|s| s.0.contains(text))
+    }
+
+    /// The topmost text that is exactly this.
+    #[track_caller]
+    fn find(&self, text: &str) -> Pos2 {
+        let hit = self.seen.iter().rev().find(|s| s.0 == text);
+        hit.unwrap_or_else(|| panic!("no \"{text}\" on the screen: {:?}", self.seen.iter().map(|s| &s.0).collect::<Vec<_>>())).1.center()
+    }
+
+    fn button(pos: Pos2, pressed: bool) -> Event {
+        Event::PointerButton { pos, button: PointerButton::Primary, pressed, modifiers: Modifiers::NONE }
+    }
+
+    fn click_at(&mut self, pos: Pos2) {
+        self.frame(vec![Event::PointerMoved(pos)], Modifiers::NONE);
+        self.frame(vec![Self::button(pos, true)], Modifiers::NONE);
+        self.frame(vec![Self::button(pos, false)], Modifiers::NONE);
+        self.idle();
+    }
+
+    #[track_caller]
+    fn click(&mut self, text: &str) {
+        let pos = self.find(text);
+        self.click_at(pos);
+    }
+
+    fn drag(&mut self, from: Pos2, by: Vec2) {
+        self.frame(vec![Event::PointerMoved(from)], Modifiers::NONE);
+        self.frame(vec![Self::button(from, true)], Modifiers::NONE);
+        for step in 1..=5 {
+            self.frame(vec![Event::PointerMoved(from + by * (step as f32 / 5.0))], Modifiers::NONE);
+        }
+        self.frame(vec![Self::button(from + by, false)], Modifiers::NONE);
+        self.idle();
+    }
+
+    fn wheel(&mut self, at: Pos2, by: f32) {
+        self.frame(vec![Event::PointerMoved(at)], Modifiers::NONE);
+        self.frame(vec![Event::MouseWheel { unit: egui::MouseWheelUnit::Point, delta: vec2(0.0, by), phase: egui::TouchPhase::Move, source: egui::MouseWheelSource::Unknown, modifiers: Modifiers::NONE }], Modifiers::NONE);
+        self.idle();
+    }
+
+    fn write(&mut self, text: &str) {
+        self.frame(vec![Event::Text(text.into())], Modifiers::NONE);
+        self.idle();
+    }
+
+    fn key(&mut self, key: Key, modifiers: Modifiers) {
+        for pressed in [true, false] {
+            self.frame(vec![Event::Key { key, physical_key: None, pressed, repeat: false, modifiers }], modifiers);
+        }
+        self.idle();
+    }
+
+    fn undo(&mut self) {
+        self.key(Key::Z, Modifiers::COMMAND);
+    }
+
+    /// Chooses an element through the search field of the list.
+    #[track_caller]
+    fn choose(&mut self, name: &str) {
+        self.app.filter = name.into();
+        self.idle();
+        self.click(name);
+        assert_eq!(self.app.selected.as_deref(), Some(name));
+    }
+
+    fn skin(&self) -> &Skin {
+        self.app.skin.as_ref().unwrap()
+    }
+
+    fn bytes(&self, file: &str) -> Option<Vec<u8>> {
+        std::fs::read(self.skin().dir.join(file)).ok()
+    }
+
+    #[track_caller]
+    fn calm(&self) {
+        assert!(!self.app.status.1, "an error is shown: {}", self.app.status.0);
+    }
+}
+
+impl Drop for Robot {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_dir_all(&self.root);
+    }
+}
+
+const OSU: Template = Template { full: true, modes: [true, false, false, false] };
+
+#[test]
+fn creates_a_skin_from_the_start_screen() {
+    let mut r = Robot::new("create");
+    r.click("Create skin");
+    assert!(r.sees("New skin"));
+    // Nothing happens before a name and a mode are given.
+    r.click("Create");
+    assert!(r.app.skin.is_none());
+    r.write("Robot skin");
+    r.click("Create");
+    assert!(r.app.skin.is_none(), "a mode is still missing");
+    r.click("Minimal");
+    r.click("mania");
+    r.click("Create");
+    r.calm();
+    assert_eq!(r.skin().dir, r.root.join("Robot skin"));
+    assert!(r.skin().has("mania-key1") && !r.skin().has("hitcircle"));
+    // The list says that other modes are absent and can add them.
+    r.click("osu!");
+    assert!(r.sees("cursortrail") && r.seen.iter().all(|s| s.0 != "hit100"), "only what the skin has is listed");
+    r.click("Add the default ones");
+    r.calm();
+    assert!(r.skin().has("hitcircle"));
+    // Back home the new skin is listed and opens again; the same name is refused in place.
+    r.click("← Home");
+    assert!(r.app.skin.is_none());
+    r.click("Create skin");
+    r.write("Robot skin");
+    r.click("Create");
+    assert!(r.app.skin.is_none() && r.app.creating.is_some());
+    r.click("Cancel");
+    r.click("Robot skin");
+    assert!(r.app.skin.is_some());
+}
+
+#[test]
+fn edits_saves_and_undoes_an_element() {
+    let mut r = Robot::with_skin("edit", OSU);
+    let before = r.bytes("hit100.png").unwrap();
+    r.choose("hit100");
+    r.click("Edit current");
+    assert!(r.app.edits["hit100"].dirty && r.sees("not saved"));
+    let middle = pos2(710.0, 560.0);
+    r.app.snap = false;
+    r.drag(middle, vec2(40.0, 0.0));
+    let moved = r.app.edits["hit100"].layer;
+    assert!(moved.x > 1.0 && moved.y.abs() < 0.5, "{moved:?}");
+    // Arrows nudge by one pixel, the wheel resizes.
+    r.key(Key::ArrowLeft, Modifiers::NONE);
+    assert!((moved.x - r.app.edits["hit100"].layer.x - 1.0).abs() < 0.01);
+    r.wheel(middle, 120.0);
+    assert!(r.app.edits["hit100"].layer.scale > moved.scale);
+    r.key(Key::S, Modifiers::COMMAND);
+    r.calm();
+    assert_eq!(r.app.unsaved(), 0);
+    let saved = r.bytes("hit100.png").unwrap();
+    assert!(saved != before && r.bytes("hit100@2x.png").is_some());
+    r.click("Restore original");
+    assert_eq!((r.bytes("hit100.png").unwrap(), r.bytes("hit100@2x.png")), (before.clone(), None));
+    r.undo();
+    assert_eq!(r.bytes("hit100.png").unwrap(), saved);
+    // All the way back: the save, the wheel, the arrow, the drag, the start of editing.
+    (0..8).for_each(|_| r.undo());
+    assert_eq!(r.bytes("hit100.png").unwrap(), before);
+    assert!(r.app.edits.is_empty() && r.app.undo.is_empty());
+}
+
+#[test]
+fn blanks_deletes_and_brings_back() {
+    let mut r = Robot::with_skin("delete", OSU);
+    let before = r.bytes("hit50.png").unwrap();
+    r.choose("hit50");
+    r.click("Make blank");
+    assert!(r.skin().is_blank("hit50") && r.sees("blank"));
+    r.undo();
+    r.click("Delete");
+    assert!(!r.skin().has("hit50") && r.sees("Not in the skin. The game shows its default."));
+    r.click("Bring back");
+    r.calm();
+    assert_eq!(r.bytes("hit50.png").unwrap(), before);
+    r.undo();
+    r.undo();
+    assert_eq!(r.bytes("hit50.png").unwrap(), before);
+}
+
+#[test]
+fn works_with_frames() {
+    let mut r = Robot::with_skin("frames", OSU);
+    r.choose("hit300");
+    r.click("Duplicate as frame");
+    r.click("Duplicate as frame");
+    r.click("Duplicate as frame");
+    r.calm();
+    assert_eq!(r.skin().frames("hit300").len(), 3);
+    // Draw on the middle one, then move it to the end.
+    r.click("1");
+    assert_eq!(r.app.selected.as_deref(), Some("hit300-1"));
+    r.click("Add text…");
+    r.click_at(r.find("Your text"));
+    r.write("HEY");
+    r.click("Apply");
+    r.click("Save");
+    let drawn = r.bytes("hit300-1@2x.png").unwrap();
+    r.click("Later →");
+    r.calm();
+    assert_eq!(r.app.selected.as_deref(), Some("hit300-2"));
+    assert_eq!(r.bytes("hit300-2@2x.png").unwrap(), drawn);
+    r.click("Remove last");
+    assert_eq!(r.skin().frames("hit300").len(), 2);
+    r.undo();
+    assert_eq!(r.skin().frames("hit300").len(), 3);
+    r.click("Remove all");
+    assert!(r.skin().frames("hit300").is_empty());
+    r.undo();
+    assert_eq!(r.skin().frames("hit300").len(), 3);
+}
+
+#[test]
+fn draws_digits_from_the_list() {
+    let mut r = Robot::with_skin("digits", OSU);
+    let before = r.bytes("default-4.png").unwrap();
+    r.app.filter = "default-".into();
+    r.idle();
+    r.click("draw from a font");
+    assert!(r.sees("Digits from a font") && r.sees("Create · 10"));
+    r.click("Create · 10");
+    r.calm();
+    assert!(r.bytes("default-4.png").unwrap() != before && r.bytes("default-4@2x.png").is_some());
+    r.undo();
+    assert_eq!(r.bytes("default-4.png").unwrap(), before);
+}
+
+#[test]
+fn plays_every_scene() {
+    let mut r = Robot::with_skin("scenes", Template::FULL);
+    r.click("Preview");
+    for name in preview::scenes() {
+        r.click(name);
+        assert!(!r.sees("Missing from both"), "{name}: {:?}", r.seen.iter().find(|s| s.0.contains("Missing from both")));
+    }
+    r.click("osu!mania");
+    for keys in ["1K", "7K", "10K", "18K"] {
+        r.click(keys);
+        assert_eq!(format!("{}K", r.app.mania_keys), keys);
+    }
+    r.click("Stop");
+    let frozen = r.app.clock;
+    r.idle();
+    assert_eq!(r.app.clock, frozen);
+    r.click("Play");
+    r.idle();
+    assert!(r.app.clock > frozen);
+}
+
+#[test]
+fn edits_skin_ini() {
+    let mut r = Robot::with_skin("ini", OSU);
+    r.click("skin.ini");
+    r.click("Reference");
+    r.click_at(r.find("Search"));
+    r.write("CursorExpand");
+    r.click("Add");
+    assert!(r.sees("in file"));
+    r.click("Close");
+    assert!(!r.app.ini_help);
+    r.click("7K");
+    r.click("Save skin.ini");
+    r.calm();
+    let text = String::from_utf8(r.bytes("skin.ini").unwrap()).unwrap();
+    assert_eq!((skin::ini_get(&text, "General", "CursorExpand"), skin::ini_get(&text, "Mania", "Keys")), (Some("1"), Some("7")));
+    // The default text is only written on request, and can be dropped.
+    r.click("Default");
+    assert!(r.app.ini_dirty && skin::ini_get(r.app.ini.as_ref().unwrap(), "Mania", "Keys").is_none());
+    r.click("Discard edits");
+    assert_eq!(r.app.ini.as_ref().unwrap(), &text);
+    // Typing into the editor itself.
+    r.click_at(pos2(1100.0, 700.0));
+    r.write("// robot");
+    r.key(Key::S, Modifiers::COMMAND);
+    assert!(String::from_utf8(r.bytes("skin.ini").unwrap()).unwrap().contains("// robot"));
+}
+
+#[test]
+fn leaving_asks_about_unsaved_work() {
+    let mut r = Robot::with_skin("leave", OSU);
+    r.choose("hit0");
+    r.click("Edit current");
+    r.click("← Home");
+    assert!(r.sees("You have unsaved changes"));
+    r.click("Cancel");
+    assert!(r.app.skin.is_some() && r.app.unsaved() == 1);
+    r.click("← Home");
+    r.click("Save all");
+    r.calm();
+    assert!(r.app.skin.is_none() && r.root.join("mine/hit0@2x.png").is_file());
+}
+
+#[test]
+fn imports_checks_and_mutes() {
+    let mut r = Robot::with_skin("import", OSU);
+    // Another skin with one sound, a larger circle and only one size of it.
+    let other = r.root.join("other");
+    std::fs::create_dir_all(&other).unwrap();
+    RgbaImage::from_pixel(200, 200, image::Rgba([9, 200, 90, 255])).save(other.join("hitcircle.png")).unwrap();
+    std::fs::write(other.join("combobreak.wav"), "sound").unwrap();
+    r.click("Import");
+    r.click("other");
+    r.click("Copy all sounds");
+    r.calm();
+    assert_eq!(r.bytes("combobreak.wav").unwrap(), b"sound");
+    r.click("Select all shown");
+    r.click("Copy selected · 1");
+    r.calm();
+    assert_eq!(r.skin().image("hitcircle").unwrap().0.width(), 200);
+    // The check finds the missing size and makes it.
+    r.click("Check");
+    r.click("Create missing sizes · 1");
+    r.calm();
+    assert_eq!(r.skin().image("hitcircle").unwrap().0.width(), 400);
+    // A sound can be muted and restored.
+    r.click("Sounds");
+    let list = pos2(700.0, 500.0);
+    for _ in 0..40 {
+        if r.seen.iter().any(|s| s.0 == "combobreak") {
+            break;
+        }
+        r.wheel(list, -200.0);
+    }
+    let row = r.find("combobreak");
+    let mute = r.seen.iter().filter(|s| s.0 == "Mute").min_by(|a, b| (a.1.center().y - row.y).abs().total_cmp(&(b.1.center().y - row.y).abs())).unwrap().1.center();
+    r.click_at(mute);
+    r.calm();
+    assert!(r.bytes("combobreak.wav").unwrap().starts_with(b"RIFF"));
+    r.click("Restore");
+    r.calm();
+}
+
+#[test]
+fn a_skin_for_one_mode_shows_only_that_mode() {
+    let modes = ["osu!", "taiko", "catch", "mania"];
+    for (own, name) in modes.into_iter().enumerate() {
+        for full in [true, false] {
+            let mut chosen = [false; 4];
+            chosen[own] = true;
+            let mut r = Robot::with_skin(&format!("one-{own}-{full}"), Template { full, modes: chosen });
+            for (i, tab) in modes.into_iter().enumerate() {
+                r.click(tab);
+                assert_eq!(r.sees("Add the default ones"), i != own, "{name} skin, {tab} tab, full {full}");
+            }
+        }
+    }
+}
+
+#[test]
+fn survives_random_clicking() {
+    // The same clicks every time; the native dialogs and other programs are out of bounds.
+    let mut r = Robot::with_skin("monkey", Template::FULL);
+    let mut seed = 7u64;
+    let mut dice = |n: usize| {
+        seed = seed.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407);
+        (seed >> 33) as usize % n
+    };
+    for step in 0..500 {
+        if r.app.skin.is_none() {
+            let skin = Skin::open(r.root.join("mine"));
+            r.app.open(skin);
+            r.idle();
+        }
+        let safe: Vec<(String, Pos2)> = r.seen.iter().filter(|s| !s.0.is_empty() && !["…", ".osk", "Edit in", "another program", "Find skins", "wiki", "Русский", "English"].iter().any(|w| s.0.contains(w)) && s.0 != "Play").map(|s| (s.0.clone(), s.1.center())).collect();
+        let (label, pos) = safe[dice(safe.len())].clone();
+        match dice(12) {
+            0 => r.undo(),
+            1 => r.key(Key::S, Modifiers::COMMAND),
+            2 => r.key(Key::Escape, Modifiers::NONE),
+            3 => r.wheel(pos, [-300.0, 300.0][dice(2)]),
+            4 => r.drag(pos, vec2(dice(200) as f32 - 100.0, dice(200) as f32 - 100.0)),
+            5 => r.write("7"),
+            _ => r.click_at(pos),
+        }
+        assert!(!r.app.status.1 || !r.app.status.0.contains("os error"), "step {step}, {label}: {}", r.app.status.0);
+        assert!(r.app.skin.as_ref().is_none_or(|s| s.dir.is_dir()));
+    }
+}

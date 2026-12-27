@@ -1,0 +1,209 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>OST: make your own osu! skin</title>
+<meta name="description" content="A free, open-source Windows app for making osu! skins. Add your drawings, see them in motion and share the skin with friends.">
+<meta property="og:title" content="Make your own osu! skin">
+<meta property="og:description" content="A free, open-source Windows app for making osu! skins.">
+<meta property="og:image" content="https://masonmyr.github.io/osu-skinning-tool/shots/osu.en.png">
+<meta name="theme-color" content="#0d0e11">
+<link rel="icon" href="icon.png">
+<link rel="preload" href="fonts/onest-latin.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<a class="skip" href="#main" data-ru="К содержанию">Skip to content</a>
+
+<header class="top">
+  <div class="wrap bar">
+    <a class="brand" href="#main"><img src="icon.png" width="32" height="32" alt=""><span>OST</span></a>
+    <nav aria-label="Main">
+      <a href="#features" data-ru="Возможности">Features</a>
+      <a href="#start" data-ru="Как начать">Get started</a>
+      <a href="https://github.com/MasonMyr/osu-skinning-tool">GitHub</a>
+    </nav>
+    <div class="lang" role="group" aria-label="Language">
+      <button type="button" data-lang="en" aria-pressed="true" title="English">EN</button>
+      <button type="button" data-lang="ru" aria-pressed="false" title="Русский">RU</button>
+    </div>
+    <a class="btn small primary" href="https://github.com/MasonMyr/osu-skinning-tool/releases/latest" data-ru="Скачать">Download</a>
+  </div>
+</header>
+
+<main id="main">
+  <section class="hero wrap">
+    <div class="pitch">
+      <h1><span data-ru="Создайте">Make</span> <em data-ru="свой скин">your own</em> <span data-ru="для osu!">osu! skin</span></h1>
+      <p class="lead" data-ru="Замените круги, ноты и фрукты своими рисунками, посмотрите на них в движении и поделитесь скином с друзьями. OST поможет на каждом шаге.">Swap the circles, notes and fruit for your own drawings, see them in motion and share the skin with friends. OST helps you at every step.</p>
+      <div class="actions">
+        <a class="btn primary" href="https://github.com/MasonMyr/osu-skinning-tool/releases/latest"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11m0 0 4.5-4.5M12 15l-4.5-4.5M5 20h14"/></svg><span data-ru="Скачать для Windows">Download for Windows</span></a>
+        <a class="btn" href="https://github.com/MasonMyr/osu-skinning-tool" data-ru="Открыть на GitHub">View on GitHub</a>
+      </div>
+    </div>
+
+    <div class="stage">
+      <div class="modes" role="group" aria-label="Game mode" data-ru-label="Режим игры">
+        <button type="button" data-mode="osu" aria-pressed="true">osu!</button>
+        <button type="button" data-mode="taiko" aria-pressed="false">taiko</button>
+        <button type="button" data-mode="catch" aria-pressed="false">catch</button>
+        <button type="button" data-mode="mania" aria-pressed="false">mania</button>
+      </div>
+      <canvas id="scene" width="640" height="440" role="img" aria-label="An animated game scene drawn with the chosen skin" data-ru-label="Анимированная игровая сцена в выбранном скине"></canvas>
+      <div class="skins" role="group" aria-label="Skin" data-ru-label="Скин">
+        <span data-ru="Примерьте скин">Try a skin on</span>
+        <button type="button" data-skin="tide" aria-pressed="true"><i style="background:#2dd4bf"></i><i style="background:#fb7185"></i>Tidepool</button>
+        <button type="button" data-skin="candy" aria-pressed="false"><i style="background:#ff8fc0"></i><i style="background:#ffd166"></i>Candy</button>
+        <button type="button" data-skin="ink" aria-pressed="false"><i style="background:#f2ede3"></i><i style="background:#d1495b"></i>Ink</button>
+      </div>
+    </div>
+  </section>
+
+  <figure class="wrap window">
+    <img data-shot="editor" src="shots/editor.en.png" width="1360" height="840" alt="The OST editor: the list of elements, the canvas with an animated hit300 and the tools" data-ru-alt="Редактор OST: список элементов, холст с анимацией hit300 и инструменты">
+  </figure>
+
+  <section class="wrap show" id="features">
+    <header>
+      <h2 data-ru="Весь скин перед глазами">See the whole skin at once</h2>
+      <p data-ru="Десять живых сцен показывают ваши картинки, цвета и настройки так, как их расставит игра: от первого круга до меню.">Ten live scenes place your pictures, colours and settings the way the game does, from the first circle to the menu.</p>
+    </header>
+    <div class="gallery">
+      <div class="tabs" role="group" aria-label="Scene" data-ru-label="Сцена">
+        <button type="button" data-scene="osu" aria-pressed="true">osu!</button>
+        <button type="button" data-scene="mania" aria-pressed="false">mania</button>
+        <button type="button" data-scene="songs" aria-pressed="false" data-ru="Выбор песни">Song select</button>
+        <button type="button" data-scene="mods" aria-pressed="false" data-ru="Моды">Mods</button>
+      </div>
+      <img id="scene-shot" data-shot="osu" src="shots/osu.en.png" width="1166" height="656" loading="lazy" alt="A preview scene drawn by OST with its demo skin" data-ru-alt="Сцена просмотра OST с демо-скином">
+      <p data-ru="А ещё taiko, catch, спиннер, пауза, результаты и главное меню. Под сцену можно положить фон любой карты и проверить, как на нём читается скин.">Also taiko, catch, a spinner, the pause and results screens and the main menu. Put any beatmap background behind a scene to check how the skin reads on it.</p>
+    </div>
+  </section>
+
+  <section class="wrap features">
+    <article class="row">
+      <div>
+        <h2 data-ru="Рисунок сразу на своём месте">Your drawing, right in its place</h2>
+        <p data-ru="Перетащите картинку на элемент, подвиньте, поверните, обрежьте или перекрасьте. Направляющие покажут границы круга, а оригинал просвечивает для сравнения.">Drop a picture on an element, then move, turn, crop or recolour it. Guides mark the edge of the circle and the original shines through for comparison.</p>
+        <p data-ru="Привыкли к Krita или Photoshop? Откройте элемент там: после сохранения он обновится и здесь.">Used to Krita or Photoshop? Open the element there, and it updates here when you save.</p>
+      </div>
+      <img data-shot="draw" src="shots/draw.en.png" width="976" height="758" loading="lazy" alt="A circle being moved and turned on the canvas" data-ru-alt="Круг двигают и поворачивают на холсте">
+    </article>
+
+    <div class="pair">
+      <article class="card">
+        <img data-shot="frames" src="shots/frames.en.png" width="660" height="190" loading="lazy" alt="The frame strip of an animated element" data-ru-alt="Лента кадров анимированного элемента">
+        <h3 data-ru="Анимация кадр за кадром">Animation, frame by frame</h3>
+        <p data-ru="Выберите все кадры сразу, меняйте их местами и смотрите с той же скоростью, что и в игре. Нужные имена файлы получат сами.">Pick all the frames at once, change their order and watch them at the speed of the game. The files get the right names on their own.</p>
+        <h3 class="next" data-ru="Звуки рядом с картинками">Sounds next to the pictures</h3>
+        <p data-ru="Прослушайте, замените или отключите любой хитсаунд.">Listen to, replace or mute any hitsound.</p>
+        <img data-shot="sounds" src="shots/sounds.en.png" width="760" height="400" loading="lazy" alt="The list of hitsounds" data-ru-alt="Список хитсаундов">
+      </article>
+      <article class="card">
+        <img data-shot="digits" src="shots/digits.en.png" width="554" height="600" loading="lazy" alt="Digits drawn from a font" data-ru-alt="Цифры, нарисованные из шрифта">
+        <h3 data-ru="Все цифры за минуту">Every digit in a minute</h3>
+        <p data-ru="Номера на кругах, счёт и комбо из любого шрифта, с вашим цветом и обводкой, сразу в двух размерах.">Circle numbers, score and combo from any font, in your colour and outline, in both sizes at once.</p>
+      </article>
+    </div>
+
+    <article class="row flip">
+      <div>
+        <h2><span data-ru="Понятный">A friendly</span> skin.ini</h2>
+        <p data-ru="Встроенная справка простыми словами объясняет, за что отвечает каждый ключ, и добавляет его в файл одним нажатием.">A built-in reference explains in plain words what each key does and adds it to the file with one click.</p>
+      </div>
+      <img data-shot="help" src="shots/help.en.png" width="752" height="600" loading="lazy" alt="The skin.ini reference" data-ru-alt="Справка по skin.ini">
+    </article>
+
+    <article class="row">
+      <div>
+        <h2 data-ru="Только нужные режимы">Only the modes you play</h2>
+        <p data-ru="Начните с полного или минимального набора и отметьте режимы. Ничего лишнего в папке не появится, а недостающее всегда можно добавить потом.">Start from a full or a minimal set and tick your modes. Nothing extra ends up in the folder, and whatever is missing can be added later.</p>
+      </div>
+      <div class="card centre"><img data-shot="create" src="shots/create.en.png" width="474" height="333" loading="lazy" alt="The new skin window" data-ru-alt="Окно создания скина"></div>
+    </article>
+  </section>
+
+  <section class="wrap all">
+    <h2 data-ru="Всё, что умеет OST">Everything OST can do</h2>
+    <div>
+      <section><h3 data-ru="Рисовать">Draw</h3><ul>
+        <li data-ru="Двигать, масштабировать, поворачивать, растягивать">Move, scale, turn and stretch</li>
+        <li data-ru="Обрезать и перекрашивать">Crop and recolour</li>
+        <li data-ru="Добавлять текст с обводкой">Text with an outline</li>
+        <li data-ru="Создавать цифры из любого шрифта">Digits from any font</li>
+        <li data-ru="Скрывать и удалять элементы">Hide or delete an element</li>
+        <li data-ru="Продолжать в Krita, Photoshop и любом редакторе">Continue in Krita, Photoshop or any editor</li>
+      </ul></section>
+      <section><h3 data-ru="Оживлять">Animate</h3><ul>
+        <li data-ru="Добавлять много кадров сразу">Add many frames at once</li>
+        <li data-ru="Переставлять, копировать и убирать их">Reorder, duplicate and remove them</li>
+        <li data-ru="Смотреть со скоростью из skin.ini">Play at the speed from skin.ini</li>
+        <li data-ru="Вспышки, шары слайдеров, ноты, ловец и другое">Hit bursts, slider balls, notes, catcher and more</li>
+      </ul></section>
+      <section><h3 data-ru="Смотреть">Preview</h3><ul>
+        <li data-ru="osu!, taiko, catch и mania от 1K до 18K">osu!, taiko, catch and mania from 1K to 18K</li>
+        <li data-ru="Спиннер, пауза и результаты">Spinner, pause and results</li>
+        <li data-ru="Главное меню, выбор песни и моды">Main menu, song select and mods</li>
+        <li data-ru="Любой фон карты с затемнением">Any beatmap background with dim</li>
+      </ul></section>
+      <section><h3 data-ru="Держать порядок">Keep in order</h3><ul>
+        <li data-ru="Оба размера каждой картинки, обычный и @2x">Both sizes of every picture, normal and @2x</li>
+        <li data-ru="Проверка битых файлов и неверных размеров">Check for broken files and wrong sizes</li>
+        <li data-ru="Исходники сохраняются, Ctrl+Z отменяет любую правку картинок">Originals are kept, Ctrl+Z takes back any change to a picture</li>
+        <li data-ru="Редактор skin.ini со справкой">skin.ini editor with a reference</li>
+      </ul></section>
+      <section><h3 data-ru="Собирать">Bring in</h3><ul>
+        <li data-ru="Начинать с полного или минимального набора">Start from a full or a minimal set</li>
+        <li data-ru="Брать элементы и звуки из другого скина">Take elements and sounds from another skin</li>
+        <li data-ru="Устанавливать .osk, бросив его в окно">Install an .osk by dropping it on the window</li>
+        <li data-ru="Искать скины в сети">Look for skins online</li>
+      </ul></section>
+      <section><h3 data-ru="Делиться">Share</h3><ul>
+        <li data-ru="Экспортировать готовый .osk">Export a ready .osk</li>
+        <li data-ru="Скины для osu!stable, которые импортирует osu!lazer">Skins for osu!stable that osu!lazer can import</li>
+        <li data-ru="Интерфейс на русском и английском">English and Russian interface</li>
+      </ul></section>
+    </div>
+  </section>
+
+  <section class="start" id="start">
+    <div class="wrap">
+      <h2 data-ru="Начать легко">Getting started is easy</h2>
+      <ol>
+        <li><h3 data-ru="Скачайте OST">Download OST</h3><p data-ru="Это один файл на 36 МБ для Windows 10 и 11, без установки и регистрации. В работе занимает около 200 МБ памяти.">It is a single 36 MB file for Windows 10 and 11, with no installer and no account. It uses about 200 MB of memory.</p></li>
+        <li><h3 data-ru="Создайте скин">Create a skin</h3><p data-ru="Или откройте тот, который уже есть, и измените в нём пару деталей.">Or open one you already have and change a few details.</p></li>
+        <li><h3 data-ru="Добавьте рисунки">Add your drawings</h3><p data-ru="Перетащите картинку на элемент и сохраните.">Drop a picture on an element and save.</p></li>
+        <li><h3 data-ru="Играйте и делитесь">Play and share</h3><p data-ru="Нажмите «Экспорт .osk», и скин готов отправиться к друзьям.">Press Export .osk and the skin is ready to travel.</p></li>
+      </ol>
+      <div class="get">
+        <a class="btn primary" href="https://github.com/MasonMyr/osu-skinning-tool/releases/latest"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11m0 0 4.5-4.5M12 15l-4.5-4.5M5 20h14"/></svg><span data-ru="Скачать для Windows">Download for Windows</span></a>
+        <p data-ru="При первом запуске Windows может предупредить о неизвестном издателе: у программы пока нет цифровой подписи. Нажмите «Подробнее» и «Выполнить в любом случае».">On the first start Windows may mention an unknown publisher, because the app is not signed yet. Choose “More info” and “Run anyway”.</p>
+      </div>
+    </div>
+  </section>
+
+  <section class="wrap open">
+    <div>
+      <h2 data-ru="Открытый проект для сообщества osu!">An open project for the osu! community</h2>
+      <p data-ru="OST бесплатный, а его код открыт для всех. Расскажите, чего вам не хватает, помогите с переводом или пришлите свою идею.">OST is free and its code is open to everyone. Tell us what you are missing, help with a translation or send an idea of your own.</p>
+      <p class="links"><a href="https://github.com/MasonMyr/osu-skinning-tool/issues" data-ru="Предложить идею">Suggest an idea</a><a href="https://github.com/MasonMyr/osu-skinning-tool#contributing" data-ru="Помочь проекту">Contribute</a></p>
+    </div>
+    <div class="cmd">
+      <div><span data-ru="Собрать из исходников">Build from source</span><button type="button" id="copy" data-ru="Копировать">Copy</button></div>
+      <pre><code id="cmd">git clone https://github.com/MasonMyr/osu-skinning-tool
+cd osu-skinning-tool
+cargo run --release</code></pre>
+    </div>
+  </section>
+</main>
+
+<footer>
+  <div class="wrap">
+    <span class="brand"><img src="icon.png" width="24" height="24" alt=""><span>OST</span></span>
+    <p data-ru="Фанатский проект, не связан с osu! и ppy Pty Ltd. Скины делаются для osu!stable, а готовый .osk можно импортировать и в osu!lazer. Часть стандартных картинок в программе © ppy Pty Ltd, CC BY-NC 4.0.">A fan project, not affiliated with osu! or ppy Pty Ltd. Skins are made for osu!stable, and the finished .osk can be imported into osu!lazer too. Some default pictures in the app are © ppy Pty Ltd, CC BY-NC 4.0.</p>
+  </div>
+</footer>
+<script src="script.js"></script>
+</body>
+</html>

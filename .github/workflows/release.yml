@@ -1,0 +1,26 @@
+# Push a tag like v0.2.0 and GitHub builds the .exe and publishes the release.
+name: Release
+on:
+  push:
+    tags: ["v*"]
+permissions:
+  contents: write
+jobs:
+  windows:
+    runs-on: windows-latest
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+      - name: Tag must match Cargo.toml
+        run: grep -qx "version = \"${GITHUB_REF_NAME#v}\"" <(tr -d '\r' < Cargo.toml) || { echo "Cargo.toml version differs from $GITHUB_REF_NAME"; exit 1; }
+      - run: cargo test --release --locked
+      - run: cargo build --release --locked
+      - name: Publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cp target/release/osu-skin-editor.exe osu-skinning-tool.exe
+          sha256sum osu-skinning-tool.exe > osu-skinning-tool.exe.sha256
+          gh release create "$GITHUB_REF_NAME" osu-skinning-tool.exe osu-skinning-tool.exe.sha256 --title "OST $GITHUB_REF_NAME" --generate-notes
