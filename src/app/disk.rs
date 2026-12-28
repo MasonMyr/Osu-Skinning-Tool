@@ -33,8 +33,8 @@ impl App {
         }
     }
 
-    /// Runs `op`, which may touch the files of `stems`. Their placements in the editor are dropped,
-    /// because the pictures under them changed. On an error everything is put back.
+    /// Runs `op`, which may touch the files of `stems`. A placement in the editor is dropped
+    /// when the picture under it changed. On an error everything is put back.
     pub(super) fn on_disk<T>(&mut self, name: &str, stems: BTreeSet<String>, op: impl FnOnce(&Skin) -> Result<T, String>) -> Result<T, String> {
         let files = self.skin.as_ref().ok_or_else(String::new)?.snapshot(&stems)?;
         self.change(name, stems, files, None, op)
@@ -62,8 +62,11 @@ impl App {
             self.push_undo(Step::edit(name, old));
         }
         // After a rollback that failed too, the step stays: Ctrl+Z tries again once the file is free.
-        let edits = stems.iter().map(|s| (s.clone(), self.edits.remove(s))).collect();
-        self.push_undo(Step { name: name.to_string(), stems: stems.clone(), files: Some(before.unwrap_or(files)), edits, fonts: Vec::new() });
+        let files = before.unwrap_or(files);
+        let Some(skin) = &self.skin else { return result };
+        let edits: Vec<_> = stems.iter().map(|s| (s.clone(), self.edits.get(s).cloned())).collect();
+        self.edits.retain(|s, _| !stems.contains(s) || !skin.redrawn(s, &files));
+        self.push_undo(Step { name: name.to_string(), stems: stems.clone(), files: Some(files), edits, fonts: Vec::new() });
         self.refresh();
         self.rewatch(&stems);
         failed.map_or(result, Err)
@@ -154,8 +157,27 @@ impl App {
         }
     }
 
+    /// Runs `op`, which may take this frame out. The later ones then move up, and their unsaved
+    /// placements go with them.
+    pub(super) fn take_out(&mut self, name: &str, op: impl FnOnce(&Skin) -> Result<(), String>) -> Result<(), String> {
+        let frames = |app: &Self| app.skin.as_ref().zip(catalog::animation_of(name)).map(|(s, (base, sep))| s.animation(base, sep)).unwrap_or_default();
+        let old = frames(self);
+        let from = old.iter().position(|f| f == name).unwrap_or(old.len());
+        let later: Vec<Option<Edit>> = old.iter().skip(from + 1).map(|f| self.edits.get(f).cloned()).chain([None]).collect();
+        self.on_disk(name, self.family(name), op)?;
+        if frames(self).len() < old.len() {
+            for (frame, edit) in old[from..].iter().zip(later) {
+                match edit {
+                    Some(e) => self.edits.insert(frame.clone(), e),
+                    None => self.edits.remove(frame),
+                };
+            }
+        }
+        Ok(())
+    }
+
     pub(super) fn delete(&mut self, name: &str) {
-        let result = self.on_disk(name, self.family(name), |skin| skin.delete(name));
+        let result = self.take_out(name, |skin| skin.delete(name));
         self.say(result.map(|()| trf!("{name}: deleted, the game shows its default. Undo with Ctrl+Z", "{name}: удалён, игра покажет стандартный. Вернуть: Ctrl+Z")));
     }
 

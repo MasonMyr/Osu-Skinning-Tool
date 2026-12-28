@@ -3,7 +3,8 @@
 <p align="center">A free, open-source Windows app for making osu! skins.<br>Draw. See it move. Share the .osk.</p>
 <p align="center">
   <a href="https://github.com/MasonMyr/Osu-Skinning-Tool/releases/latest"><b>Download</b></a> ·
-  Version 0.1.0 ·
+  Version 0.1.1 ·
+  <a href="CHANGELOG.md">What is new</a> ·
   <a href="https://masonmyr.github.io/Osu-Skinning-Tool/">Website</a> ·
   <a href="README.ru.md">Русский</a>
 </p>
@@ -24,7 +25,7 @@ OST exists so that more people finish the skin they started. It knows the file n
 - **Nothing is lost.** The original file is kept before the first change, every step can be undone, and any element can be restored with one button.
 - **Use the editor you already know.** Open an element in Krita, Photoshop or anything else. Save there and OST picks it up.
 
-![Preview of the osu! mode](docs/shots/osu.en.png)
+![A walk through the preview: osu!, taiko, catch, mania with 4 and 7 keys, song select](docs/shots/tour.en.gif)
 
 ## Get started
 
@@ -84,7 +85,7 @@ Bug reports, ideas, translations and pull requests are welcome. Good places to s
 - **A missing element.** The list comes from the folders in `src/templates` and from [`src/catalog.rs`](src/catalog.rs).
 - **A translation.** Every string sits next to its Russian version in `tr!("English", "Русский")`, see [`src/lang.rs`](src/lang.rs).
 
-Please run `cargo test` before opening a pull request. How releases are made is described in [RELEASING.md](RELEASING.md).
+Please run `cargo test` before opening a pull request.
 
 ## License
 

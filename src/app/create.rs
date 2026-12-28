@@ -38,7 +38,11 @@ impl App {
             } else {
                 tr!("Only what the chosen modes look broken without. No flashes, popups, tails or cursor centre", "Только то, без чего выбранные режимы выглядят сломанными. Без вспышек, всплывашек, хвостов и центра курсора")
             };
-            ui.colored_label(theme::FOG, about);
+            // Room for two lines (and their rounding) either way, so the dialog does not jump.
+            ui.scope(|ui| {
+                ui.set_min_height(2.0 * ui.text_style_height(&egui::TextStyle::Body) + 2.0);
+                ui.colored_label(theme::FOG, about);
+            });
 
             ui.label(RichText::new(tr!("Modes", "Режимы")).family(theme::bold()));
             ui.horizontal(|ui| {

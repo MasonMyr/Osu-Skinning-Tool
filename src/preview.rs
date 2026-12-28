@@ -77,7 +77,7 @@ impl Scene<'_> {
     fn frame(&mut self, name: &str) -> String {
         if !self.cache.frames.contains_key(name) {
             let skin = self.skin;
-            let own = |n: &str| skin.file(n).is_some() || skin.file(&format!("{n}@2x")).is_some();
+            let own = |n: &str| skin.has(n);
             let std = |n: &str| catalog::template_of(n).is_some();
             let series = |sep: &str, has: &dyn Fn(&str) -> bool| (0..).map(|i| format!("{name}{sep}{i}")).take_while(|n| has(n)).collect::<Vec<_>>();
             // The skin's own files win over the standard ones; frames win over the static file.
@@ -141,7 +141,7 @@ impl Scene<'_> {
 
     /// Does the skin itself bring this picture? The game falls back differently when it does not.
     fn has(&self, name: &str) -> bool {
-        self.skin.file(name).is_some() || self.skin.file(&format!("{name}@2x")).is_some()
+        self.skin.has(name)
     }
 
     /// Size of a picture in field units.
@@ -427,15 +427,7 @@ pub fn show(ui: &mut egui::Ui, skin: &Skin, cache: &mut Cache, ini: &str, view: 
                 s.pop("inputoverlay-key", edge, 349.0 + 47.0 * i as f32, if pressed { 0.85 } else { 1.0 }, 1.0, if pressed { theme::GOLD } else { white });
             }
 
-            let path = |t: f32| (730.0 + 180.0 * (t * 1.3).sin(), 520.0 + 90.0 * (t * 2.1).sin());
-            for i in (1..16).rev() {
-                let (x, y) = path(t - i as f32 * 0.018);
-                s.pop("cursortrail", x, y, 1.0, 1.0 - i as f32 / 16.0, white);
-            }
-            let (x, y) = path(t);
-            let anchor = if setting("General", "CursorCentre") == Some("0") { Align2::LEFT_TOP } else { Align2::CENTER_CENTER };
-            s.put("cursor", anchor, x, y, None, white);
-            s.cursor_middle(x, y);
+            s.cursor_at(|t| (730.0 + 180.0 * (t * 1.3).sin(), 520.0 + 90.0 * (t * 2.1).sin()), t);
         }
         1 => {
             // Sizes and places from osu!: the lane is 200 high, the drum 180 wide, the target in between.
@@ -563,18 +555,15 @@ pub fn show(ui: &mut egui::Ui, skin: &Skin, cache: &mut Cache, ini: &str, view: 
             top_right(&mut s);
         }
         4 => {
-            if let Some((w, h)) = s.native("pause-overlay") {
-                s.sprite("pause-overlay", Align2::CENTER_CENTER, MID, 384.0, (WIDE / w).max(768.0 / h), white);
-            }
+            s.cover("pause-overlay", white);
             for (i, name) in ["pause-continue", "pause-retry", "pause-back"].into_iter().enumerate() {
                 s.c(name, MID, 224.0 + 160.0 * i as f32);
             }
         }
         5 => {
             // Without a beatmap picture the menu background is there. A skin may well have none.
-            if let Some((w, h)) = s.native("menu-background").filter(|_| backdrop.is_none()) {
-                let cover = (WIDE / w).max(768.0 / h);
-                s.sprite("menu-background", Align2::CENTER_CENTER, MID, 384.0, cover, Color32::from_gray(90));
+            if backdrop.is_none() {
+                s.cover("menu-background", Color32::from_gray(90));
             }
             s.put("ranking-panel", Align2::LEFT_TOP, 0.0, 102.0, None, white);
             s.put("ranking-title", Align2::RIGHT_TOP, WIDE - 32.0, 0.0, None, white);

@@ -138,10 +138,9 @@ impl App {
             Some(Do::Move(other)) => {
                 // Unsaved placement follows its picture.
                 let (mine, theirs) = (self.edits.get(name).cloned(), self.edits.get(&other).cloned());
-                let neighbours: Vec<_> = self.family(name).into_iter().filter(|s| s != name && *s != other).filter_map(|s| { let e = self.edits.get(&s)?.clone(); Some((s, e)) }).collect();
                 match self.on_disk(name, self.family(name), |skin| skin.swap(name, &other)) {
                     Ok(()) => {
-                        self.edits.extend(neighbours);
+                        self.edits.retain(|s, _| s != name && *s != other);
                         self.edits.extend(mine.map(|e| (other.clone(), e)));
                         self.edits.extend(theirs.map(|e| (name.to_string(), e)));
                         self.selected = Some(other);
@@ -165,12 +164,8 @@ impl App {
         let mut stems = self.family(base);
         let count = stems.len();
         stems.extend((0..count + images.len()).map(|i| format!("{base}{sep}{i}")));
-        let kept: Vec<_> = stems.iter().filter_map(|s| Some((s.clone(), self.edits.get(s)?.clone()))).collect();
         match self.on_disk(base, stems, |skin| skin.add_frames(base, sep, images, size)) {
             Ok(first) => {
-                self.edits.extend(kept);
-                // Placement left over from an earlier frame of the same number is stale.
-                self.edits.remove(&first);
                 self.say(Ok(trf!("Frames added: {}", "Добавлено кадров: {}", images.len())));
                 self.selected = Some(first);
             }

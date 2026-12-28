@@ -63,7 +63,15 @@ pub fn import(osk: &Path, skins: &Path) -> Result<PathBuf, String> {
 /// Packs a skin folder, without the editor's own `.editor` data.
 pub fn export(skin: &Path, osk: &Path) -> Result<(), String> {
     let partial = osk.with_extension("osk.part");
-    let mut zip = ZipWriter::new(fs::File::create(&partial).map_err(err)?);
+    let result = pack(skin, &partial, osk).and_then(|()| fs::rename(&partial, osk).map_err(err));
+    if result.is_err() {
+        let _ = fs::remove_file(&partial);
+    }
+    result
+}
+
+fn pack(skin: &Path, partial: &Path, osk: &Path) -> Result<(), String> {
+    let mut zip = ZipWriter::new(fs::File::create(partial).map_err(err)?);
     let options = SimpleFileOptions::default().compression_method(zip::CompressionMethod::Deflated);
     let mut dirs = vec![skin.to_path_buf()];
     while let Some(dir) = dirs.pop() {
@@ -81,8 +89,7 @@ pub fn export(skin: &Path, osk: &Path) -> Result<(), String> {
             io::copy(&mut fs::File::open(&path).map_err(err)?, &mut zip).map_err(err)?;
         }
     }
-    zip.finish().map_err(err)?;
-    fs::rename(&partial, osk).map_err(err)
+    zip.finish().map_err(err).map(|_| ())
 }
 
 #[cfg(test)]
@@ -98,6 +105,7 @@ mod tests {
         fs::write(skin.join("skin.ini"), "a").unwrap();
         fs::write(skin.join(".editor/x.json"), "{}").unwrap();
         export(&skin, &root.join("My.osk")).unwrap();
+        assert!(export(&root.join("nowhere"), &root.join("Bad.osk")).is_err() && !root.join("Bad.osk.part").exists());
         let skins = root.join("skins");
         let first = import(&root.join("My.osk"), &skins).unwrap();
         assert!(first.join("skin.ini").is_file() && !first.join(".editor").exists());

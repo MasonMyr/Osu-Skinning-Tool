@@ -1,6 +1,6 @@
 //! Skin sounds: listing, playing, replacing. Replaced files are backed up like pictures.
 use crate::skin::Skin;
-use std::{fs, path::{Path, PathBuf}};
+use std::{fs, io::Cursor, path::{Path, PathBuf}, time::{Duration, Instant}};
 
 pub const EXTENSIONS: [&str; 3] = ["wav", "mp3", "ogg"];
 
@@ -78,13 +78,82 @@ impl Skin {
     }
 }
 
+/// Works on a copy in memory, so a sound that plays can still be replaced or deleted.
+fn decoder(path: &Path) -> Result<rodio::Decoder<Cursor<Vec<u8>>>, String> {
+    let bytes = fs::read(path).map_err(|e| e.to_string())?;
+    let len = bytes.len() as u64;
+    rodio::Decoder::builder().with_data(Cursor::new(bytes)).with_byte_len(len).with_seekable(true).build().map_err(|e| trf!("Could not read the sound: {e}", "Не удалось прочитать звук: {e}"))
+}
+
+/// Nothing to hear: an empty file, no samples or only zeroes. Skins mute sounds in all these ways.
+pub fn silent(path: &Path) -> bool {
+    fs::metadata(path).is_ok_and(|m| m.len() == 0) || decoder(path).is_ok_and(|mut d| d.all(|sample| sample.abs() < 1e-4))
+}
+
+#[link(name = "winmm")]
+unsafe extern "system" {
+    fn PlaySoundW(name: *const u16, module: *const std::ffi::c_void, flags: u32) -> i32;
+}
+
+/// Windows reads .wav files with old codecs (GSM 6.10, ADPCM) that some skins have and rodio does not
+/// know. Without a path it stops what plays. Returns whether it worked.
+fn play_by_windows(path: Option<&Path>, flags: u32) -> bool {
+    use std::os::windows::ffi::OsStrExt;
+    const NO_DEFAULT_FILE: u32 = 0x2 | 0x20000;
+    let name: Option<Vec<u16>> = path.map(|p| p.as_os_str().encode_wide().chain([0]).collect());
+    // SAFETY: the name ends with a zero and lives until the call returns; Windows copies it.
+    unsafe { PlaySoundW(name.as_ref().map_or(std::ptr::null(), |n| n.as_ptr()), std::ptr::null(), NO_DEFAULT_FILE | flags) != 0 }
+}
+
+const ASYNC: u32 = 0x1;
+
+/// How long a .wav plays, by the bytes per second in its header. Windows does not tell when it is done.
+fn wav_length(bytes: &[u8]) -> Duration {
+    let rate = bytes.get(28..32).map_or(0, |b| u32::from_le_bytes([b[0], b[1], b[2], b[3]]));
+    Duration::from_secs_f64(bytes.len() as f64 / rate.max(1) as f64)
+}
+
 #[derive(Default)]
 pub struct Player {
     output: Option<(rodio::MixerDeviceSink, rodio::Player)>,
+    /// The file that plays and, when Windows plays it, the moment it ends.
+    current: Option<(PathBuf, Option<Instant>)>,
 }
 
 impl Player {
+    pub fn stop(&mut self) {
+        if self.current.take().is_some() {
+            play_by_windows(None, 0);
+            if let Some((_, player)) = &self.output {
+                player.stop();
+            }
+        }
+    }
+
+    /// The file that plays right now.
+    pub fn playing(&mut self) -> Option<&Path> {
+        let done = match &self.current {
+            Some((_, Some(end))) => Instant::now() >= *end,
+            Some((_, None)) => self.output.as_ref().is_none_or(|o| o.1.empty()),
+            None => false,
+        };
+        if done {
+            self.current = None;
+        }
+        self.current.as_ref().map(|c| c.0.as_path())
+    }
+
     pub fn play(&mut self, path: &Path) -> Result<(), String> {
+        self.stop();
+        let sound = match decoder(path) {
+            Ok(sound) => sound,
+            Err(e) if !play_by_windows(Some(path), ASYNC) => return Err(e),
+            Err(_) => {
+                let length = fs::read(path).map(|b| wav_length(&b)).unwrap_or_default();
+                self.current = Some((path.to_path_buf(), Some(Instant::now() + length)));
+                return Ok(());
+            }
+        };
         if self.output.is_none() {
             let mut sink = rodio::DeviceSinkBuilder::open_default_sink().map_err(|e| trf!("No audio device: {e}", "Нет аудиоустройства: {e}"))?;
             sink.log_on_drop(false);
@@ -92,10 +161,9 @@ impl Player {
             self.output = Some((sink, player));
         }
         let player = &self.output.as_ref().unwrap().1;
-        player.stop();
-        let file = fs::File::open(path).map_err(|e| e.to_string())?;
-        player.append(rodio::Decoder::try_from(file).map_err(|e| trf!("Could not read the sound: {e}", "Не удалось прочитать звук: {e}"))?);
+        player.append(sound);
         player.play();
+        self.current = Some((path.to_path_buf(), None));
         Ok(())
     }
 }
@@ -103,6 +171,30 @@ impl Player {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Needs an audio device: `cargo test -- --ignored`.
+    #[test]
+    #[ignore]
+    fn plays_and_stops() {
+        let path = std::env::temp_dir().join(format!("osu-skin-editor-play-{}.wav", std::process::id()));
+        // One quiet second at 44100 Hz, 16 bit.
+        let data = [30u8, 0].repeat(44100);
+        fs::write(&path, [&b"RIFF"[..], &(36 + data.len() as u32).to_le_bytes(), &silence()[8..40], &(data.len() as u32).to_le_bytes(), &data].concat()).unwrap();
+        assert_eq!(wav_length(&fs::read(&path).unwrap()).as_millis(), 1000);
+        let mut player = Player::default();
+        player.play(&path).unwrap();
+        assert_eq!(player.playing(), Some(path.as_path()));
+        // The file is free while it plays.
+        fs::remove_file(&path).unwrap();
+        fs::write(&path, "new").unwrap();
+        player.stop();
+        assert_eq!(player.playing(), None);
+        fs::write(&path, [&b"RIFF"[..], &(36 + data.len() as u32).to_le_bytes(), &silence()[8..40], &(data.len() as u32).to_le_bytes(), &data].concat()).unwrap();
+        player.play(&path).unwrap();
+        std::thread::sleep(Duration::from_millis(1600));
+        assert_eq!(player.playing(), None, "it ends by itself");
+        fs::remove_file(&path).unwrap();
+    }
 
     #[test]
     fn replace_and_revert_sound() {
@@ -113,6 +205,13 @@ mod tests {
         skin.silence_sound("combobreak").unwrap();
         assert_eq!(skin.sound("combobreak").unwrap(), skin.dir.join("combobreak.wav"));
         assert!(rodio::Decoder::try_from(fs::File::open(skin.sound("combobreak").unwrap()).unwrap()).is_ok());
+        // Muted by us, empty, full of zeroes, and one that can be heard.
+        let wav = |sample: u8| [&b"RIFF"[..], &44u32.to_le_bytes(), &silence()[8..40], &8u32.to_le_bytes(), &[sample; 8]].concat();
+        for (name, bytes, muted) in [("empty.wav", vec![], true), ("zero.wav", wav(0), true), ("loud.wav", wav(50), false)] {
+            fs::write(root.join(name), bytes).unwrap();
+            assert_eq!(silent(&root.join(name)), muted, "{name}");
+        }
+        assert!(silent(&skin.sound("combobreak").unwrap()));
         skin.revert_sound("combobreak").unwrap();
         assert_eq!(fs::read(skin.sound("combobreak").unwrap()).unwrap(), b"old");
         assert!(!skin.dir.join("combobreak.wav").exists() && !skin.sound_edited("combobreak"));

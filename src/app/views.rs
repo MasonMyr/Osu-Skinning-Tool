@@ -165,7 +165,8 @@ impl App {
         egui::ScrollArea::vertical().auto_shrink(false).show(ui, |ui| {
             let columns = ((ui.available_width() / 290.0) as usize).max(1);
             let width = (ui.available_width() - 12.0 * (columns - 1) as f32) / columns as f32 - 4.0;
-            let shot = vec2(width, width * 9.0 / 16.0);
+            // Whole pixels, so every frame is equally sharp.
+            let shot = vec2(width, width * 9.0 / 16.0).floor();
             for line in o.results.chunks(columns) {
                 ui.horizontal(|ui| {
                     ui.spacing_mut().item_spacing.x = 12.0;
@@ -173,17 +174,20 @@ impl App {
                         let (rect, resp) = ui.allocate_exact_size(shot + vec2(0.0, 56.0), Sense::click());
                         let t = ui.ctx().animate_bool_with_time(resp.id, resp.hovered(), theme::FAST);
                         let p = ui.painter().with_clip_rect(rect.expand(1.0));
-                        p.rect(rect, 8.0, theme::mix(theme::OBSIDIAN, theme::GRAPHITE, t), Stroke::new(1.0, theme::mix(theme::IRON, theme::PINK, t)), StrokeKind::Inside);
+                        p.rect_filled(rect, 8.0, theme::mix(theme::OBSIDIAN, theme::GRAPHITE, t));
                         let picture = Rect::from_min_size(rect.min, shot).shrink(1.0);
                         match o.thumbs.get(&found.id) {
                             Some(tex) => {
                                 let age = ui.ctx().animate_bool_with_time(resp.id.with("shown"), true, theme::SLOW);
-                                p.image(tex.id(), picture, Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0)), Color32::WHITE.gamma_multiply(age));
+                                let corners = egui::CornerRadius { nw: 7, ne: 7, sw: 0, se: 0 };
+                                p.add(egui::epaint::RectShape::filled(picture, corners, Color32::WHITE.gamma_multiply(age)).with_texture(tex.id(), Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0))));
                             }
                             None => {
                                 ui.ctx().animate_bool_with_time(resp.id.with("shown"), false, theme::SLOW);
                             }
                         }
+                        // The frame goes over the picture.
+                        p.rect_stroke(rect, 8.0, Stroke::new(1.0, theme::mix(theme::IRON, theme::PINK, t)), StrokeKind::Inside);
                         let text = p.with_clip_rect(rect.shrink(8.0));
                         text.text(pos2(rect.left() + 12.0, picture.bottom() + 16.0), Align2::LEFT_CENTER, &found.name, FontId::new(14.0, theme::bold()), Color32::WHITE);
                         text.text(pos2(rect.left() + 12.0, picture.bottom() + 38.0), Align2::LEFT_CENTER, format!("↓ {}", found.downloads), FontId::monospace(12.0), theme::FOG);
@@ -237,24 +241,9 @@ impl App {
             theme::tabs(ui, "import-modes", &[tr!("all", "все"), "osu!", "taiko", "catch", "mania", tr!("menu", "меню")], &mut self.import_mode);
             ui.add(egui::TextEdit::singleline(&mut self.import_filter).hint_text(tr!("search", "поиск")).margin(egui::Margin::symmetric(12, 8)).desired_width(220.0));
         });
-        let stems = source.stems();
         let filter = self.import_filter.to_lowercase();
-        // Frames travel with their element, so only the element itself is offered.
-        let units: BTreeSet<String> = stems
-            .iter()
-            .map(|s| match catalog::frame_parent(s) {
-                Some(parent) if stems.contains(parent) || catalog::animation_of(s).is_some() => parent.to_string(),
-                _ => s.clone(),
-            })
-            .collect();
-        let shown: Vec<&String> = units
-            .iter()
-            .filter(|s| s.to_lowercase().contains(&filter))
-            .filter(|s| {
-                let mode = self.elements.iter().find(|e| e.name.eq_ignore_ascii_case(s) || catalog::frame_parent(&e.name) == Some(s)).map_or("Interface", |e| e.mode);
-                self.import_mode == 0 || MODES[self.import_mode - 1] == mode
-            })
-            .collect();
+        let units = std::mem::take(&mut self.source_units);
+        let shown: Vec<&String> = units.iter().filter(|(s, mode)| s.to_lowercase().contains(&filter) && (self.import_mode == 0 || MODES[self.import_mode - 1] == *mode)).map(|u| &u.0).collect();
         ui.horizontal(|ui| {
             if theme::ghost(ui, tr!("Select all shown", "Выбрать все показанные")).clicked() {
                 self.picked.extend(shown.iter().map(|s| s.to_string()));
@@ -299,6 +288,7 @@ impl App {
                 });
             }
         });
+        self.source_units = units;
         if change {
             self.source = None;
         }
@@ -313,6 +303,21 @@ impl App {
             let result = self.on_sounds(&names, |skin| names.iter().try_for_each(|name| source.sound(name).map_or(Ok(()), |p| skin.replace_sound(name, &p))));
             self.say(result.map(|()| tr!("Sounds copied. Undo with Ctrl+Z", "Звуки перенесены. Отмена: Ctrl+Z").to_string()));
         }
+    }
+
+    /// What another skin offers, with the mode of each. Frames travel with their element, so only the
+    /// element itself is listed. Too slow to repeat every frame.
+    fn units(&self, source: &Skin) -> Vec<(String, &'static str)> {
+        let stems = source.stems();
+        let names: BTreeSet<String> = stems
+            .iter()
+            .map(|s| match catalog::frame_parent(s) {
+                Some(parent) if stems.contains(parent) || catalog::animation_of(s).is_some() => parent.to_string(),
+                _ => s.clone(),
+            })
+            .collect();
+        let mode = |s: &str| self.elements.iter().find(|e| e.name.eq_ignore_ascii_case(s) || catalog::frame_parent(&e.name) == Some(s)).map_or("Interface", |e| e.mode);
+        names.into_iter().map(|s| { let m = mode(&s); (s, m) }).collect()
     }
 
     fn choose_source(&mut self, ui: &mut egui::Ui, current: &Path) {
@@ -346,6 +351,7 @@ impl App {
                 return self.say(Err(tr!("That is the skin already open", "Это уже открытый скин").into()));
             }
             self.source = Skin::open(dir).ok();
+            self.source_units = self.source.as_ref().map(|s| self.units(s)).unwrap_or_default();
             self.picked.clear();
             self.source_thumbs.clear();
         }
@@ -360,7 +366,12 @@ impl App {
         }
         ui.label(RichText::new(tr!("Sounds", "Звуки")).heading());
         ui.colored_label(theme::FOG, tr!("wav, mp3 or ogg. Where the skin has no sound, the game uses the default.", "wav, mp3 или ogg. Где в скине звука нет, игра берёт стандартный."));
-        let (mut play, mut replace, mut silence, mut revert) = (None, None, None, None);
+        let (mut play, mut stop, mut replace, mut silence, mut revert) = (None, false, None, None, None);
+        let playing = self.player.playing().map(Path::to_path_buf);
+        if playing.is_some() {
+            // The button changes back when the sound ends.
+            ui.ctx().request_repaint_after(std::time::Duration::from_millis(100));
+        }
         egui::ScrollArea::vertical().auto_shrink(false).show(ui, |ui| {
             for (group, names) in &groups {
                 ui.add_space(8.0);
@@ -368,10 +379,18 @@ impl App {
                 for name in names {
                     ui.horizontal(|ui| {
                         let file = skin.sound(name);
-                        if ui.add_enabled_ui(file.is_some(), |ui| theme::ghost(ui, tr!("Play", "Играть"))).inner.clicked() {
-                            play = file.clone();
-                        }
+                        let muted = file.as_ref().is_some_and(|f| *self.muted.entry(name.clone()).or_insert_with(|| sound::silent(f)));
+                        // Both labels take the same room, so the row does not move.
+                        ui.allocate_ui_with_layout(vec2(88.0, 32.0), egui::Layout::left_to_right(egui::Align::Center), |ui| {
+                            ui.set_min_width(88.0);
+                            if file.is_some() && file == playing {
+                                stop = theme::primary(ui, tr!("Stop", "Стоп")).clicked() || stop;
+                            } else if ui.add_enabled_ui(file.is_some() && !muted, |ui| theme::ghost(ui, tr!("Play", "Играть"))).inner.clicked() {
+                                play = file.clone();
+                            }
+                        });
                         let (note, color) = match &file {
+                            _ if muted => (tr!("muted", "без звука"), theme::GOLD),
                             _ if skin.sound_edited(name) => (tr!("changed", "изменён"), theme::PINK),
                             Some(_) => (tr!("in skin", "в скине"), theme::MINT),
                             None => (tr!("default", "стандартный"), theme::FOG),
@@ -387,7 +406,7 @@ impl App {
                         if theme::ghost(ui, tr!("Replace…", "Заменить…")).clicked() {
                             replace = Some(name.clone());
                         }
-                        if theme::ghost(ui, tr!("Mute", "Без звука")).clicked() {
+                        if ui.add_enabled_ui(!muted, |ui| theme::ghost(ui, tr!("Mute", "Заглушить"))).inner.clicked() {
                             silence = Some(name.clone());
                         }
                         if skin.sound_edited(name) && theme::ghost(ui, tr!("Restore", "Вернуть")).clicked() {
@@ -397,6 +416,9 @@ impl App {
                 }
             }
         });
+        if stop || replace.is_some() || silence.is_some() || revert.is_some() {
+            self.player.stop();
+        }
         let result = if let Some(path) = play {
             self.player.play(&path).err().map(Err)
         } else if let Some(name) = replace {

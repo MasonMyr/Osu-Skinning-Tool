@@ -1,5 +1,6 @@
 //! Interface language: English by default, Russian by choice (remembered between runs).
-use std::{path::PathBuf, sync::atomic::{AtomicBool, Ordering::Relaxed}};
+use crate::settings;
+use std::sync::atomic::{AtomicBool, Ordering::Relaxed};
 
 static RU: AtomicBool = AtomicBool::new(false);
 
@@ -21,22 +22,13 @@ pub fn ru() -> bool {
     RU.load(Relaxed)
 }
 
-fn file() -> Option<PathBuf> {
-    std::env::var_os("APPDATA").map(|p| PathBuf::from(p).join("osu-skin-editor/lang"))
-}
-
 pub fn load() {
-    let saved = file().and_then(|f| std::fs::read_to_string(f).ok());
-    RU.store(saved.is_some_and(|s| s == "ru"), Relaxed);
+    RU.store(settings::load("lang").is_some_and(|s| s == "ru"), Relaxed);
 }
 
 pub fn toggle() {
     let ru = !RU.fetch_xor(true, Relaxed);
-    // Failing to remember the choice is harmless: the next run starts in English.
-    if let Some(f) = file() {
-        let _ = f.parent().map(std::fs::create_dir_all);
-        let _ = std::fs::write(f, if ru { "ru" } else { "en" });
-    }
+    settings::save("lang", if ru { "ru" } else { "en" });
 }
 
 /// Name of an element or sound group. In the data they are English, like the folders in `src/templates`.

@@ -1,6 +1,6 @@
 //! Editing a picture in a program of the user's choice and picking up what it saves.
 use super::App;
-use crate::{skin::Snapshot, theme};
+use crate::{settings, skin::Snapshot, theme};
 use std::{collections::BTreeSet, path::{Path, PathBuf}, process::Command, time::SystemTime};
 
 /// A file handed to another program: element, path and the time it was last seen changed.
@@ -12,12 +12,8 @@ pub struct Watched {
     before: Option<Snapshot>,
 }
 
-fn setting() -> Option<PathBuf> {
-    std::env::var_os("APPDATA").map(|p| PathBuf::from(p).join("osu-skin-editor/editor"))
-}
-
 pub fn saved_editor() -> Option<PathBuf> {
-    let path = PathBuf::from(std::fs::read_to_string(setting()?).ok()?);
+    let path = PathBuf::from(settings::load("editor")?);
     path.is_file().then_some(path)
 }
 
@@ -30,11 +26,7 @@ impl App {
         let Some(app) = rfd::FileDialog::new().set_title(tr!("Choose an image editor", "Выберите редактор изображений")).set_directory(std::env::var_os("ProgramFiles").unwrap_or_default()).add_filter(tr!("Programs", "Программы"), &["exe"]).pick_file() else {
             return false;
         };
-        // Forgetting the choice only means asking again next time.
-        if let Some(file) = setting() {
-            let _ = file.parent().map(std::fs::create_dir_all);
-            let _ = std::fs::write(file, app.to_string_lossy().as_bytes());
-        }
+        settings::save("editor", &app.to_string_lossy());
         self.editor = Some(app);
         true
     }
@@ -111,7 +103,7 @@ impl App {
             let stems: BTreeSet<String> = [stem.clone()].into();
             let before = self.watched[i].before.take();
             let Some(Ok(now)) = self.skin.as_ref().map(|s| s.snapshot(&stems)) else { return };
-            let result = self.change(&stem, stems, now, before, |skin| skin.match_size(&stem, path.to_string_lossy().contains("@2x.")));
+            let result = self.change(&stem, stems, now, before, |skin| skin.match_size(&stem, path.file_stem().is_some_and(|n| n.to_string_lossy().ends_with("@2x"))));
             self.say(result.map(|()| trf!("{stem}: updated from the editor", "{stem}: обновлено из редактора")));
         }
     }

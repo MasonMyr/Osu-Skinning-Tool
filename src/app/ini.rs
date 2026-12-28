@@ -158,6 +158,7 @@ impl App {
                 let height = (ui.ctx().content_rect().height() - 240.0).max(200.0);
                 egui::ScrollArea::vertical().max_height(height).min_scrolled_height(height).auto_shrink(false).show(ui, |ui| {
                     let mut section = "";
+                    let several = skin::mania_sections(text) > 1;
                     for &(s, key, default, en, ru) in KEYS {
                         let about = tr!(en, ru);
                         if !format!("{s} {key} {about}").to_lowercase().contains(&find) {
@@ -177,7 +178,9 @@ impl App {
                                 ui.colored_label(theme::ASH, about);
                             });
                             ui.allocate_ui_with_layout(vec2(120.0, 32.0), egui::Layout::left_to_right(egui::Align::Center), |ui| {
-                                if skin::ini_get(text, s, key).is_some() {
+                                if s == "Mania" && several {
+                                    ui.colored_label(theme::FOG, tr!("add by hand", "впишите сами")).on_hover_text(tr!("This skin.ini has several [Mania] sections, one per key count. Write the key into the one you need", "В этом skin.ini несколько секций [Mania], по одной на число клавиш. Впишите ключ в нужную"));
+                                } else if skin::ini_get(text, s, key).is_some() {
                                     ui.colored_label(theme::MINT, tr!("in file", "в файле"));
                                 } else if theme::ghost(ui, tr!("Add", "Добавить")).clicked() {
                                     *text = add_key(text, s, key, default);
@@ -215,5 +218,6 @@ mod tests {
         let text = add_key("[General]\r\nName: a\r\n", "Mania", "HitPosition", "402");
         assert_eq!(skin::ini_get(&text, "Mania", "Keys"), Some("4"));
         assert_eq!(skin::ini_get(&text, "Mania", "HitPosition"), Some("402"));
+        assert_eq!((skin::mania_sections(&text), skin::mania_sections(&format!("{text}[mania] // 7K\r\nKeys: 7"))), (1, 2));
     }
 }

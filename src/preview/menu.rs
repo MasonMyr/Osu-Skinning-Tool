@@ -14,7 +14,7 @@ impl Scene<'_> {
     }
 
     /// Covers the screen without distortion.
-    fn cover(&mut self, name: &str, tint: Color32) {
+    pub(super) fn cover(&mut self, name: &str, tint: Color32) {
         if let Some((w, h)) = self.native(name) {
             self.sprite(name, Align2::CENTER_CENTER, MID, 384.0, (WIDE / w).max(768.0 / h), tint);
         }
@@ -34,7 +34,7 @@ impl Scene<'_> {
         self.painter.text(self.at(MID, y), Align2::CENTER_CENTER, text, FontId::proportional(24.0 * self.k), Color32::WHITE);
     }
 
-    fn cursor_at(&mut self, path: impl Fn(f32) -> (f32, f32), t: f32) {
+    pub(super) fn cursor_at(&mut self, path: impl Fn(f32) -> (f32, f32), t: f32) {
         for i in (1..16).rev() {
             let (x, y) = path(t - i as f32 * 0.018);
             self.pop("cursortrail", x, y, 1.0, 1.0 - i as f32 / 16.0, Color32::WHITE);

@@ -1,5 +1,5 @@
-//! "Проверка скина": what the game will not show the way you expect.
-use crate::{catalog, skin::Skin};
+//! The skin check: what the game will not show the way you expect.
+use crate::{catalog, skin::{self, Skin}};
 
 pub struct Group {
     pub title: String,
@@ -15,11 +15,15 @@ pub fn check(skin: &Skin) -> Vec<Group> {
     let stems = skin.stems();
     for stem in &stems {
         let has = |f: String| skin.dir.join(&f).is_file().then(|| (dims(f.clone()), f));
-        let (sd, hd) = (has(format!("{stem}.png")), has(format!("{stem}@2x.png")));
+        let [sd, hd] = skin::files(stem).map(has);
         for (result, file) in [&sd, &hd].into_iter().flatten() {
             if let Err(e) = result {
                 broken.push((stem.clone(), format!("{file}: {e}")));
             }
+        }
+        // The game stretches the background over the screen, whatever its size.
+        if stem == "menu-background" {
+            continue;
         }
         let sd = sd.and_then(|s| s.0.ok());
         let hd = hd.and_then(|s| s.0.ok());
@@ -82,10 +86,11 @@ mod tests {
         png("cursor@2x.png", 76, 76);
         png("hit100.png", 1, 1);
         std::fs::write(dir.join("hit50.png"), "junk").unwrap();
+        std::fs::write(dir.join("menu-background.jpg"), "junk").unwrap();
         let skin = Skin::open(&dir).unwrap();
         let groups = check(&skin);
         let has = |title: &str, name: &str| groups.iter().any(|g| g.title.starts_with(title) && g.items.iter().any(|i| i.0 == name));
-        assert!(has("Wrong", "cursor") && has("Broken", "hit50"));
+        assert!(has("Wrong", "cursor") && has("Broken", "hit50") && has("Broken", "menu-background"));
         assert!(groups.iter().all(|g| g.items.iter().all(|i| i.0 != "hit100")), "hidden on purpose");
         std::fs::remove_dir_all(&dir).unwrap();
     }

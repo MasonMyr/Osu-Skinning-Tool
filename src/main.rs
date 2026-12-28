@@ -8,6 +8,7 @@ mod compose;
 mod online;
 mod preview;
 mod report;
+mod settings;
 mod skin;
 mod sound;
 mod theme;

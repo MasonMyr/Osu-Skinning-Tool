@@ -18,6 +18,10 @@ jobs:
       - uses: actions/checkout@v4
       - name: Tag must match Cargo.toml
         run: grep -qx "version = \"${GITHUB_REF_NAME#v}\"" <(tr -d '\r' < Cargo.toml) || { echo "Cargo.toml version differs from $GITHUB_REF_NAME"; exit 1; }
+      - name: Release text from CHANGELOG.md
+        run: |
+          tr -d '\r' < CHANGELOG.md | awk -v v="## ${GITHUB_REF_NAME#v}" '/^## /{on=($0==v);next} on' > notes.md
+          grep -q '[^[:space:]]' notes.md || { echo "CHANGELOG.md has no section for $GITHUB_REF_NAME"; exit 1; }
       - run: cargo test --release --locked
       - run: cargo build --release --locked
       - name: The .exe must not need Visual C++
@@ -29,4 +33,4 @@ jobs:
         run: |
           cp target/release/osu-skin-editor.exe osu-skinning-tool.exe
           sha256sum osu-skinning-tool.exe > osu-skinning-tool.exe.sha256
-          gh release create "$GITHUB_REF_NAME" osu-skinning-tool.exe osu-skinning-tool.exe.sha256 --title "OST $GITHUB_REF_NAME" --generate-notes
+          gh release create "$GITHUB_REF_NAME" osu-skinning-tool.exe osu-skinning-tool.exe.sha256 --title "OST $GITHUB_REF_NAME" --notes-file notes.md

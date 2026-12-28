@@ -3,6 +3,12 @@ const texts = [...document.querySelectorAll('[data-ru]')].map(el => [el, el.text
 const attrs = [['data-ru-label', 'aria-label'], ['data-ru-alt', 'alt']].flatMap(([from, to]) =>
   [...document.querySelectorAll(`[${from}]`)].map(el => [el, to, el.getAttribute(to), el.getAttribute(from)]));
 let lang;
+const shotFile = name => `shots/${name}.${lang}.${name === 'tour' ? 'gif' : 'png'}`;
+// A GIF cannot be paused, so people who asked for less motion start with a still.
+if (matchMedia('(prefers-reduced-motion: reduce)').matches) {
+  document.getElementById('scene-shot').dataset.shot = 'osu';
+  for (const b of document.querySelectorAll('[data-scene]')) b.setAttribute('aria-pressed', b.dataset.scene === 'osu');
+}
 function setLang(next) {
   lang = next;
   const ru = lang === 'ru';
@@ -10,7 +16,7 @@ function setLang(next) {
   document.title = ru ? 'OST: создайте свой скин для osu!' : 'OST: make your own osu! skin';
   for (const [el, en, r] of texts) el.textContent = ru ? r : en;
   for (const [el, name, en, r] of attrs) el.setAttribute(name, ru ? r : en);
-  for (const img of document.querySelectorAll('[data-shot]')) img.src = `shots/${img.dataset.shot}.${lang}.png`;
+  for (const img of document.querySelectorAll('[data-shot]')) img.src = shotFile(img.dataset.shot);
   for (const b of document.querySelectorAll('[data-lang]')) b.setAttribute('aria-pressed', b.dataset.lang === lang);
 }
 // Storage can be blocked; the page then simply forgets the choice.
@@ -206,7 +212,7 @@ function choose(name, apply) {
 choose('scene', name => {
   const shot = document.getElementById('scene-shot');
   shot.dataset.shot = name;
-  shot.src = `shots/${name}.${lang}.png`;
+  shot.src = shotFile(name);
 });
 choose('mode', m => { mode = m; });
 choose('skin', s => { skinName = s; S = SKINS[s]; });

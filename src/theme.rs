@@ -1,5 +1,5 @@
-//! Look and motion from bun-design-md.md: flat dark surfaces, one accent (the osu! pink), no shadows.
-use egui::{epaint::text::{FontData, FontDefinitions}, pos2, vec2, Color32, CornerRadius, FontFamily, FontId, Response, Sense, Stroke, StrokeKind, TextStyle, Ui};
+//! Look and motion: flat dark surfaces, one accent (the osu! pink), no shadows.
+use egui::{epaint::text::{FontData, FontDefinitions}, vec2, Color32, CornerRadius, FontFamily, FontId, Response, Sense, Stroke, StrokeKind, TextStyle, Ui};
 
 pub const VOID: Color32 = Color32::from_rgb(0x0d, 0x0e, 0x11);
 pub const OBSIDIAN: Color32 = Color32::from_rgb(0x14, 0x15, 0x1a);
@@ -151,10 +151,38 @@ pub fn tabs(ui: &mut Ui, id: &str, labels: &[&str], selected: &mut usize) {
             resp.on_hover_cursor(egui::CursorIcon::PointingHand);
         }
         if let Some(r) = marker {
-            let x = ui.ctx().animate_value_with_time(id.with("x"), r.left() + 14.0, SLOW);
+            // Measured from the tabs themselves: when a dialog moves, the marker goes with it at once.
+            let origin = ui.min_rect().min;
+            let x = ui.ctx().animate_value_with_time(id.with("x"), r.left() + 14.0 - origin.x, SLOW);
             let w = ui.ctx().animate_value_with_time(id.with("w"), r.width() - 28.0, SLOW);
-            let y = ui.ctx().animate_value_with_time(id.with("y"), r.bottom() - 2.0, SLOW);
-            ui.painter().rect_filled(egui::Rect::from_min_size(pos2(x, y), vec2(w, 2.0)), 1.0, PINK);
+            let y = ui.ctx().animate_value_with_time(id.with("y"), r.bottom() - 2.0 - origin.y, SLOW);
+            ui.painter().rect_filled(egui::Rect::from_min_size(origin + vec2(x, y), vec2(w, 2.0)), 1.0, PINK);
         }
     });
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn tab_marker_slides_level_while_the_tabs_move() {
+        let ctx = egui::Context::default();
+        apply(&ctx);
+        let mut markers = Vec::new();
+        for step in 0..12 {
+            // The second tab is chosen on the same frame the whole row jumps down.
+            let (mut selected, top) = if step < 6 { (0, 50.0) } else { (1, 80.0) };
+            let input = egui::RawInput { time: Some(step as f64 * 0.05), ..Default::default() };
+            let mut out = ctx.run_ui(input, |ui| {
+                ui.add_space(top);
+                tabs(ui, "t", &["one", "two"], &mut selected);
+            });
+            out.textures_delta.clear();
+            let marker = out.shapes.iter().find_map(|s| match &s.shape { egui::Shape::Rect(r) if r.fill == PINK => Some(r.rect), _ => None }).unwrap();
+            markers.push((marker.left(), marker.top() - top));
+        }
+        assert!(markers.iter().all(|m| (m.1 - markers[0].1).abs() < 0.1), "{markers:?}");
+        assert!(markers[7].0 > markers[5].0 && markers[7].0 < markers[11].0, "{markers:?}");
+    }
 }

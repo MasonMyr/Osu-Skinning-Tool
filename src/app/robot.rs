@@ -175,7 +175,9 @@ fn creates_a_skin_from_the_start_screen() {
     r.write("Robot skin");
     r.click("Create");
     assert!(r.app.skin.is_none(), "a mode is still missing");
+    let modes = r.find("Modes");
     r.click("Minimal");
+    assert_eq!(r.find("Modes"), modes, "the dialog does not jump");
     r.click("mania");
     r.click("Create");
     r.calm();
@@ -581,4 +583,35 @@ fn failed_undo_can_be_repeated() {
     r.undo();
     r.calm();
     assert_eq!(r.bytes("hit50.png").unwrap(), before);
+}
+
+#[test]
+fn unsaved_work_on_neighbours_survives() {
+    let mut r = Robot::with_skin("neighbours", OSU);
+    let ctx = r.ctx.clone();
+    let place = |r: &mut Robot, name: &str, x: f32| {
+        let img = RgbaImage::from_pixel(20, 20, image::Rgba([9, 9, 200, 255]));
+        r.app.add_layer(&ctx, name.into(), img, Layer { x, ..Layer::fit(20, 20, (20, 20)) });
+    };
+    let at = |r: &Robot, name: &str| r.app.edits.get(name).filter(|e| e.dirty).map(|e| e.layer.x);
+    // Digits are one family, but only one file changes here.
+    place(&mut r, "default-2", 2.0);
+    r.choose("default-1");
+    r.click("Make blank");
+    r.calm();
+    assert_eq!(at(&r, "default-2"), Some(2.0));
+    // A frame taken out moves the later ones up, with what was not saved yet.
+    let red = |v: u8| RgbaImage::from_pixel(8, 8, image::Rgba([v, 0, 0, 255]));
+    r.app.on_disk("hit50", ["hit50", "hit50-0", "hit50-1", "hit50-2"].map(String::from).into(), |s| s.add_frames("hit50", "-", &[red(50), red(150), red(250)], (8, 8))).unwrap();
+    place(&mut r, "hit50-2", 7.0);
+    r.app.delete("hit50-0");
+    r.calm();
+    assert_eq!((at(&r, "hit50-1"), at(&r, "hit50-2")), (Some(7.0), None));
+    r.undo();
+    assert_eq!((at(&r, "hit50-1"), at(&r, "hit50-2")), (None, Some(7.0)));
+    // Dialogs of the old skin do not follow into another one.
+    r.app.open_digits();
+    let next = Skin::create(&r.root, "next", OSU);
+    r.app.open(next);
+    assert!(r.app.digits.is_none());
 }

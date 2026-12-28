@@ -108,10 +108,16 @@ impl Skin {
         if fs::read_dir(&dir).is_ok_and(|mut d| d.next().is_some()) {
             return Err(trf!("Folder already exists: {}", "Папка уже занята: {}", dir.display()));
         }
+        let fresh = !dir.exists();
         ctx(fs::create_dir_all(&dir), &dir)?;
         let skin = Skin { dir };
-        skin.add_standard(|path| template.includes(path))?;
-        skin.write_ini(&default_ini(name))?;
+        if let Err(e) = skin.add_standard(|path| template.includes(path)).and_then(|_| skin.write_ini(&default_ini(name))) {
+            // Half a skin would only block the name for the next try.
+            if fresh {
+                let _ = fs::remove_dir_all(&skin.dir);
+            }
+            return Err(e);
+        }
         Ok(skin)
     }
 
@@ -137,7 +143,6 @@ impl Skin {
         }
         Ok(added)
     }
-
 
     /// Existing file for a name such as `hit100` or `hit100@2x` (NTFS ignores case, as osu! does).
     pub fn file(&self, stem: &str) -> Option<PathBuf> {
@@ -573,6 +578,12 @@ impl Skin {
         }))
     }
 
+    /// Has the picture of this element, or the one placed on it, changed since `then`?
+    pub fn redrawn(&self, stem: &str, then: &Snapshot) -> bool {
+        let [sd, hd] = files(stem).map(|f| self.dir.join(f));
+        [sd, hd, self.meta(stem, "src.png")].iter().any(|path| then.0.iter().any(|(p, bytes)| p == path && *bytes != fs::read(path).ok()))
+    }
+
     /// The same for sounds.
     pub fn snapshot_sounds(&self, names: &[String]) -> Res<Snapshot> {
         Snapshot::take(names.iter().flat_map(|name| {
@@ -616,6 +627,11 @@ fn value_of<'a>(line: &'a str, key: &str) -> Option<&'a str> {
     let line = line.split("//").next()?;
     let (k, v) = line.split_once(':')?;
     k.trim().eq_ignore_ascii_case(key).then(|| v.trim())
+}
+
+/// How many `[Mania]` sections there are: a key may belong to any of them.
+pub fn mania_sections(text: &str) -> usize {
+    text.lines().filter_map(section_of).filter(|s| s.eq_ignore_ascii_case("Mania")).count()
 }
 
 /// The `[Mania]` section written for this key count (each count has its own), or nothing.

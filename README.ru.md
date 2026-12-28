@@ -3,7 +3,8 @@
 <p align="center">Бесплатная программа с открытым кодом для создания скинов osu! на Windows.<br>Нарисуйте. Посмотрите в движении. Поделитесь .osk.</p>
 <p align="center">
   <a href="https://github.com/MasonMyr/Osu-Skinning-Tool/releases/latest"><b>Скачать</b></a> ·
-  Версия 0.1.0 ·
+  Версия 0.1.1 ·
+  <a href="CHANGELOG.md">Что нового</a> ·
   <a href="https://masonmyr.github.io/Osu-Skinning-Tool/">Сайт</a> ·
   <a href="README.md">English</a>
 </p>
@@ -24,7 +25,7 @@ OST нужен, чтобы больше людей доводили свой с�
 - **Ничего не теряется.** Исходный файл сохраняется до первой правки, каждый шаг можно отменить, а любой элемент возвращается одной кнопкой.
 - **Ваш привычный редактор.** Откройте элемент в Krita, Photoshop или любой другой программе. Сохраните там, и OST подхватит.
 
-![Просмотр режима osu!](docs/shots/osu.ru.png)
+![Прогулка по просмотру: osu!, taiko, catch, mania на 4 и 7 клавиш, выбор песни](docs/shots/tour.ru.gif)
 
 ## Начало работы
 
@@ -84,7 +85,7 @@ cargo test
 - **Не хватает элемента.** Список строится из папок `src/templates` и [`src/catalog.rs`](src/catalog.rs).
 - **Перевод.** Каждая строка лежит рядом с русской: `tr!("English", "Русский")`, см. [`src/lang.rs`](src/lang.rs).
 
-Перед pull request запустите `cargo test`. Как выпускаются релизы, описано в [RELEASING.md](RELEASING.md).
+Перед pull request запустите `cargo test`.
 
 ## Лицензия
 

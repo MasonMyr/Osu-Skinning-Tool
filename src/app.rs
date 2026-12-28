@@ -9,7 +9,7 @@ mod robot;
 mod text;
 mod views;
 
-use crate::{catalog::{self, Element, MODES}, compose::{self, Layer}, lang, report, sound, preview, skin::{self, Skin}, theme};
+use crate::{catalog::{self, Element, MODES}, compose::{self, Layer}, lang, report, settings, sound, preview, skin::{self, Skin}, theme};
 use egui::{pos2, vec2, Align2, Color32, ColorImage, FontId, Mesh, Pos2, Rect, RichText, Sense, Stroke, StrokeKind, TextureHandle, TextureOptions, Vec2};
 use image::RgbaImage;
 use std::{collections::HashMap, path::PathBuf, sync::Arc};
@@ -108,7 +108,10 @@ pub struct App {
     now: f64,
     leave: Option<Leave>,
     closing: bool,
-    thumbs: HashMap<String, Option<TextureHandle>>,
+    /// Small pictures for the list, and whether the picture is fully transparent.
+    thumbs: HashMap<String, (Option<TextureHandle>, bool)>,
+    /// Sounds of the skin already checked for silence.
+    muted: HashMap<String, bool>,
     playing: bool,
     clock: f64,
     /// When the view last switched, to replay the fade-in.
@@ -117,6 +120,8 @@ pub struct App {
     online: Option<views::Online>,
     /// The other skin on the import tab and what is ticked in it.
     source: Option<Skin>,
+    /// Its elements and their modes.
+    source_units: Vec<(String, &'static str)>,
     source_thumbs: HashMap<String, Option<TextureHandle>>,
     picked: std::collections::BTreeSet<String>,
     import_mode: usize,
@@ -126,13 +131,11 @@ pub struct App {
     player: sound::Player,
 }
 
+/// The folder chosen last time, else where osu! usually is.
 fn default_skins_dir() -> PathBuf {
-    let local = std::env::var_os("LOCALAPPDATA").map(|p| PathBuf::from(p).join("osu!/Skins"));
-    [local, Some("D:/osu!/Skins".into()), Some("C:/osu!/Skins".into())]
-        .into_iter()
-        .flatten()
-        .find(|p| p.is_dir())
-        .unwrap_or_else(|| "D:/osu!/Skins".into())
+    let usual = PathBuf::from(std::env::var_os("LOCALAPPDATA").unwrap_or_default()).join("osu!/Skins");
+    let chosen = settings::load("skins").map(PathBuf::from);
+    chosen.into_iter().chain([usual.clone(), "D:/osu!/Skins".into(), "C:/osu!/Skins".into()]).find(|p| p.is_dir()).unwrap_or(usual)
 }
 
 /// Uploads a picture, shrunk if the GPU cannot take it at full size.
@@ -206,11 +209,13 @@ impl App {
             leave: None,
             closing: false,
             thumbs: HashMap::new(),
+            muted: HashMap::new(),
             playing: true,
             clock: 0.0,
             view: 0.0,
             online: None,
             source: None,
+            source_units: Vec::new(),
             source_thumbs: HashMap::new(),
             picked: Default::default(),
             import_mode: 0,
@@ -243,6 +248,7 @@ impl App {
                 self.say(Ok(trf!("Opened skin {}", "Открыт скин {}", skin.dir.file_name().unwrap_or_default().to_string_lossy())));
                 self.skin = Some(skin);
                 self.thumbs.clear();
+                self.muted.clear();
                 self.tab = Tab::Editor;
                 self.view = self.now;
                 self.online = None;
@@ -257,6 +263,9 @@ impl App {
                 self.load_ini();
                 self.cache = Default::default();
                 self.watched.clear();
+                // These know the file names of the skin before.
+                self.text = None;
+                self.digits = None;
             }
             Err(e) => self.say(Err(e)),
         }
@@ -268,6 +277,7 @@ impl App {
         }
         self.cache = Default::default();
         self.thumbs.clear();
+        self.muted.clear();
         self.base = None;
         self.report = None;
         if !self.ini_dirty {
@@ -355,7 +365,15 @@ impl App {
         let Some(name) = &self.selected else { return };
         if let Some(edit) = self.edits.get_mut(name).filter(|e| e.colour != e.layer.colour) {
             edit.colour = edit.layer.colour;
-            edit.texture = texture(ctx, "layer", &compose::recolour(&edit.src, edit.colour));
+            edit.texture = if edit.colour == compose::PLAIN {
+                texture(ctx, "layer", &edit.src)
+            } else if edit.src.width().max(edit.src.height()) > 1024 {
+                // Every step of the slider repaints this; the saved file is made from the full picture.
+                let small = image::DynamicImage::ImageRgba8((*edit.src).clone()).thumbnail(1024, 1024).to_rgba8();
+                texture(ctx, "layer", &compose::recolour(&small, edit.colour))
+            } else {
+                texture(ctx, "layer", &compose::recolour(&edit.src, edit.colour))
+            };
         }
     }
 
@@ -424,6 +442,7 @@ impl App {
                     self.ini_conflict = false;
                     self.load_ini();
                     self.cache = Default::default();
+                    self.say(Ok(tr!("skin.ini loaded from the file", "skin.ini загружен из файла").into()));
                 }
                 if theme::ghost(ui, tr!("Decide later", "Решить позже")).clicked() {
                     self.ini_conflict = false;
@@ -562,6 +581,7 @@ impl App {
                 ui.colored_label(theme::FOG, trf!("List is read from {}", "Список берётся из {}", self.skins_dir.display()));
                 if ui.link(tr!("Change folder", "Сменить папку")).on_hover_text(tr!("Choose where your osu! Skins folder is", "Указать, где лежит папка Skins вашей osu!")).clicked() {
                     if let Some(dir) = rfd::FileDialog::new().set_directory(&self.skins_dir).pick_folder() {
+                        settings::save("skins", &dir.to_string_lossy());
                         self.skins_dir = dir;
                     }
                 }
@@ -591,14 +611,15 @@ impl App {
     /// Small picture of an element for the list, loaded when first visible.
     fn thumb(&mut self, ctx: &egui::Context, name: &str) -> Option<TextureHandle> {
         if let Some(t) = self.thumbs.get(name) {
-            return t.clone();
+            return t.0.clone();
         }
         let img = self.skin.as_ref()?.image(name).map(|i| i.0).or_else(|| skin::load_image(catalog::template_of(name)?.0).ok());
+        let clear = img.as_ref().is_some_and(|i| i.pixels().all(|p| p[3] == 0));
         let t = img.map(|img| {
             let small = image::DynamicImage::ImageRgba8(img).thumbnail(64, 64).to_rgba8();
             texture(ctx, name, &small)
         });
-        self.thumbs.insert(name.to_string(), t.clone());
+        self.thumbs.insert(name.to_string(), (t.clone(), clear));
         t
     }
 
@@ -614,11 +635,10 @@ impl App {
         // (group, name)
         let mut rows: Vec<(String, String)> = self.elements.iter().filter(|e| !filter.is_empty() || e.mode == mode).map(|e| (e.group.clone(), e.name.clone())).collect();
         if mode == "Interface" || !filter.is_empty() {
-            for stem in &self.stems {
-                if !self.elements.iter().any(|e| e.name.eq_ignore_ascii_case(stem)) {
-                    rows.push((tr!("Other skin files", "Другие файлы скина").into(), stem.clone()));
-                }
-            }
+            let mut others: Vec<&String> = self.stems.iter().filter(|s| !self.elements.iter().any(|e| e.name.eq_ignore_ascii_case(s))).collect();
+            // Frame 2 goes before frame 10.
+            others.sort_by_key(|s| { let base = s.trim_end_matches(|c: char| c.is_ascii_digit()); (base, s[base.len()..].parse().unwrap_or(0u64)) });
+            rows.extend(others.into_iter().map(|s| (tr!("Other skin files", "Другие файлы скина").to_string(), s.clone())));
         }
         // A skin made for other modes has nothing here: say so instead of listing defaults.
         let nothing = mode != "Interface" && filter.is_empty() && !rows.iter().any(|r| self.present(&r.1) && !catalog::is_shared(&r.1));
@@ -662,6 +682,7 @@ impl App {
                 let on = ui.ctx().animate_bool_with_time(resp.id.with("on"), selected, theme::SLOW);
                 let thumb = self.thumb(ui.ctx(), name);
                 let present = self.present(name);
+                let blank = present && self.thumbs.get(name).is_some_and(|t| t.1);
                 let p = ui.painter();
                 p.rect_filled(rect, 8.0, theme::mix(theme::VOID, theme::GRAPHITE, hover.max(on)));
                 p.rect_filled(Rect::from_center_size(rect.left_center() + vec2(2.0, 0.0), vec2(3.0, 24.0 * on)), 2.0, theme::PINK);
@@ -682,6 +703,9 @@ impl App {
                 let note = if self.edits.get(name).is_some_and(|e| e.dirty) {
                     p.circle_filled(mark, 4.0, theme::PINK);
                     tr!("Not saved", "Не сохранено")
+                } else if blank {
+                    p.text(mark + vec2(4.0, 0.0), Align2::RIGHT_CENTER, tr!("blank", "пусто"), FontId::proportional(12.0), theme::GOLD);
+                    tr!("Fully transparent: invisible in game", "Полностью прозрачный: в игре его не видно")
                 } else if present {
                     p.circle_filled(mark, 3.0, theme::MINT);
                     tr!("In the skin", "Есть в скине")
@@ -853,7 +877,7 @@ impl App {
                 self.base = None;
             }
             if !absent && self.skin.as_ref().is_some_and(|s| s.is_edited(&name)) && theme::ghost(ui, tr!("Restore original", "Вернуть как было")).on_hover_text(tr!("Bring back the files from before the first save", "Восстановить файлы, бывшие до первого сохранения")).clicked() {
-                let result = self.on_disk(&name, self.family(&name), |skin| skin.restore_original(&name));
+                let result = self.take_out(&name, |skin| skin.restore_original(&name));
                 self.say(result.map(|()| trf!("{name}: restored", "{name}: восстановлено")));
             }
         });
@@ -1106,6 +1130,10 @@ impl App {
             } else if ctx.input_mut(|i| i.consume_key(egui::Modifiers::COMMAND, egui::Key::Z)) {
                 self.undo_step();
             }
+        }
+        // Its stop button is only on that tab.
+        if self.skin.is_none() || self.tab != Tab::Sounds {
+            self.player.stop();
         }
         self.prepare(&ctx);
         if let Some(path) = ctx.input(|i| i.raw.dropped_files.first().map(|f| f.path().to_path_buf())) {
