@@ -42,7 +42,7 @@ OST exists so that more people finish the skin they started. It knows the file n
 | | |
 |---|---|
 | **System** | Windows 10 or 11, 64-bit |
-| **Disk** | About 36 MB: one `.exe`, nothing to install |
+| **Disk** | About 29 MB: one `.exe`, nothing to install |
 | **Memory** | About 200 MB in use |
 
 Memory was measured in Task Manager terms (private memory) on Windows 11 with version 0.1.0 and skins of up to 700 files; it depends on the graphics driver and grows with a long undo history. Original files kept for undoing take extra space in the `.editor` folder of the skin and are not included in the exported `.osk`.
