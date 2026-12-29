@@ -3,6 +3,7 @@
 mod lang;
 mod app;
 mod online;
+mod osu;
 mod preview;
 mod settings;
 mod skin;

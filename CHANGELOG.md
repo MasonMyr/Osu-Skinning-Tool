@@ -2,6 +2,20 @@
 
 What changed for people who use OST. The section of a version becomes the text of its release.
 
+## Unreleased
+
+**New**
+
+- **Open in osu!** saves your changes and hands the skin to the running osu!stable, which turns it on and reloads it. The skin has to be in that game's Skins folder; the button is off while a beatmap is open.
+
+<details><summary>По-русски</summary>
+
+**Новое**
+
+- Кнопка **«Открыть в osu!»** сохраняет правки и передаёт скин запущенной osu!stable: игра сама включает и перечитывает его. Скин должен лежать в папке Skins этой игры; пока открыта карта, кнопка недоступна.
+
+</details>
+
 ## 0.1.2
 
 **New**

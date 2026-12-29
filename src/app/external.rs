@@ -81,9 +81,14 @@ impl App {
         }
     }
 
+    pub(super) fn rewatch_all(&mut self) {
+        let stems = self.watched.iter().map(|w| w.stem.clone()).collect();
+        self.rewatch(&stems);
+    }
+
     /// Looks for saves made by the other program, about once a second.
     pub(super) fn poll_external(&mut self, ctx: &egui::Context) {
-        if self.watched.is_empty() {
+        if self.watched.is_empty() || self.in_game.busy() {
             return;
         }
         ctx.request_repaint_after(std::time::Duration::from_secs(1));

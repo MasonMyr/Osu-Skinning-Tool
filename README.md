@@ -32,7 +32,7 @@ OST exists so that more people finish the skin they started. It knows the file n
 1. Download the `.exe` from [Releases](https://github.com/MasonMyr/Osu-Skinning-Tool/releases/latest) and run it. Windows 10 or 11, no installation.
 2. Press **Create skin**: name it, choose the full or the minimal set and the modes you want. Or open one you already have.
 3. Pick an element on the left and drop your picture on the canvas. Drag to move, scroll to resize, <kbd>Ctrl</kbd>+<kbd>S</kbd> to save.
-4. Check it on the **Preview** tab. In game, reload the skin with <kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>Shift</kbd>+<kbd>S</kbd>.
+4. Check it on the **Preview** tab. Then press **Open in osu!**, or <kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>Shift</kbd>+<kbd>S</kbd> in the game.
 5. Press **Export .osk** and share it.
 
 > [!NOTE]
@@ -58,6 +58,7 @@ Memory was measured in Task Manager terms (private memory) on Windows 11 with ve
 | **skin.ini** | Text editor, colour pickers, a searchable key reference, reset to default |
 | **Sounds** | Listen, replace, mute, restore |
 | **Import** | Take single elements or all sounds from another skin |
+| **Open in osu!** | One button saves the skin, and the running osu!stable turns it on and reloads it |
 | **Check** | Broken files, wrong or missing sizes, frames that cover a static picture |
 | **.osk** | Install, export, find skins on [osuskins.net](https://osuskins.net) (the download itself happens in your browser) |
 | **Languages** | English and Russian |
