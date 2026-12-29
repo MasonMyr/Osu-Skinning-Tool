@@ -497,6 +497,8 @@ const APART: f32 = 120.0;
 pub struct Camera {
     scene: usize,
     view: Rect,
+    /// The moment of the loop at which the element first appears.
+    from: f64,
 }
 
 /// The first place an element was drawn at, with everything that leads on from it: a digit of the
@@ -542,14 +544,18 @@ fn search(painter: &Painter, skin: &Skin, cache: &mut Cache, ini: &str, name: &s
     for scene in own.into_iter().chain(others.into_iter().filter(|s| Some(*s) != own)) {
         let mut s = Scene::new(painter.clone(), Pos2::ZERO, 1.0, 0.0, skin, cache, ini);
         s.seen = Some((name, Vec::new()));
+        let mut from = None;
         for step in 0..SAMPLES {
             (s.time, s.origin) = (step as f64 * SAMPLE_STEP, s.field);
             play(&mut s, scene, PEEK_KEYS, true);
+            if from.is_none() && s.seen.as_ref().is_some_and(|f| !f.1.is_empty()) {
+                from = Some(s.time);
+            }
         }
         let found = s.seen.map(|f| f.1).unwrap_or_default();
         let inside = |r: &Rect| r.intersect(Rect::from_min_size(Pos2::ZERO, vec2(WIDE, 768.0)));
         if let Some(all) = place(&found.iter().map(inside).filter(Rect::is_positive).collect::<Vec<_>>()) {
-            return Some(Camera { scene, view: around(all) });
+            return Some(Camera { scene, view: around(all), from: from.unwrap_or(0.0) });
         }
     }
     None
@@ -560,9 +566,9 @@ fn search(painter: &Painter, skin: &Skin, cache: &mut Cache, ini: &str, name: &s
 pub fn peek(painter: &Painter, area: Rect, skin: &Skin, cache: &mut Cache, ini: &str, (name, camera): (&str, Option<Camera>), time: f64) -> bool {
     let painter = painter.with_clip_rect(area);
     painter.rect_filled(area, 8.0, Color32::BLACK);
-    if let Some(Camera { scene, view }) = camera {
+    if let Some(Camera { scene, view, from }) = camera {
         let k = area.width() / view.width();
-        let mut s = Scene::new(painter, area.min - view.min.to_vec2() * k, k, time, skin, cache, ini);
+        let mut s = Scene::new(painter, area.min - view.min.to_vec2() * k, k, from + time, skin, cache, ini);
         play(&mut s, scene, PEEK_KEYS, true);
         return true;
     }
@@ -595,6 +601,7 @@ mod tests {
                 let v = found.view;
                 assert!((v.width() / v.height() - 16.0 / 9.0).abs() < 0.01 && v.left() >= 0.0 && v.right() <= WIDE + 0.1, "{name}: {v:?}");
             }
+            assert_eq!(of("comboburst", "osu!").unwrap().from, 2.0, "the card does not open on an empty field");
             let digit = of("score-0", "Interface").unwrap();
             assert!(digit.view.width() < 700.0, "one place, not the whole field: {digit:?}");
             assert_eq!(of("count3", "Interface"), None, "no scene draws it: shown on its own");

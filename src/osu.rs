@@ -104,7 +104,7 @@ fn belongs_to(program: &Path, skin: &Path) -> bool {
 }
 
 /// Packs the skin under the name of its folder and opens that file with the game.
-fn hand_over(skin: &Path) -> Result<(), String> {
+fn checked(skin: &Path) -> Result<Running, String> {
     let game = running().ok_or_else(|| tr!("osu! is not running", "osu! не запущена").to_string())?;
     if state_of(&game.title) == Game::Busy {
         return Err(busy().into());
@@ -112,6 +112,17 @@ fn hand_over(skin: &Path) -> Result<(), String> {
     if !belongs_to(&game.program, skin) {
         return Err(tr!("This skin is not in the Skins folder of the running osu!", "Этот скин лежит не в папке Skins запущенной osu!").into());
     }
+    Ok(game)
+}
+
+/// Would the running game take this skin? Asked before anything is saved for it.
+#[cfg(not(test))]
+pub fn accepts(skin: &Path) -> Result<(), String> {
+    checked(skin).map(|_| ())
+}
+
+fn hand_over(skin: &Path) -> Result<(), String> {
+    let game = checked(skin)?;
     let temp = std::env::temp_dir().join(format!("{}-{}", env!("CARGO_PKG_NAME"), std::process::id()));
     let result = deliver(&game.program, skin, &temp);
     let _ = fs::remove_dir_all(&temp);
@@ -151,18 +162,29 @@ pub fn open_skin(ctx: egui::Context, skin: PathBuf) -> mpsc::Receiver<Result<(),
 }
 
 #[cfg(test)]
-pub use fake::{game, open_skin};
+pub use fake::{accepts, game, open_skin};
 
 /// Stands in for the game in tests of the interface.
 #[cfg(test)]
 pub mod fake {
     use super::*;
-    use std::cell::Cell;
+    use std::cell::{Cell, RefCell};
+
+    /// The sender of an answer that is being held back, once there is one.
+    type Held = Option<mpsc::Sender<Result<(), String>>>;
 
     thread_local! {
         pub static GAME: Cell<Game> = const { Cell::new(Game::Missing) };
         /// How many times a skin was handed over.
         pub static OPENED: Cell<usize> = const { Cell::new(0) };
+        /// The game does not take this skin.
+        pub static REFUSES: Cell<bool> = const { Cell::new(false) };
+        /// With `Some`, the answer waits until the test sends it.
+        pub static HELD: RefCell<Option<Held>> = const { RefCell::new(None) };
+    }
+
+    pub fn accepts(_: &Path) -> Result<(), String> {
+        if REFUSES.get() { Err("not this skin".into()) } else { Ok(()) }
     }
 
     pub fn game() -> Game {
@@ -172,7 +194,10 @@ pub mod fake {
     pub fn open_skin(_: egui::Context, _: PathBuf) -> mpsc::Receiver<Result<(), String>> {
         OPENED.set(OPENED.get() + 1);
         let (tx, rx) = mpsc::channel();
-        tx.send(Ok(())).unwrap();
+        HELD.with_borrow_mut(|held| match held {
+            Some(waiting) => *waiting = Some(tx),
+            None => tx.send(Ok(())).unwrap(),
+        });
         rx
     }
 }

@@ -167,6 +167,27 @@ impl Drop for Robot {
 const OSU: Template = Template { full: true, modes: [true, false, false, false] };
 
 #[test]
+fn tells_about_a_newer_version() {
+    use crate::update::fake::ANSWER;
+    let answer = |a: Result<Option<&str>, &str>| ANSWER.set(a.map(|v| v.map(String::from)).map_err(String::from));
+    // At start: silence unless there is something new.
+    for quiet in [Ok(None), Err("offline")] {
+        answer(quiet);
+        let r = Robot::new("quiet");
+        assert!(r.sees("Check for updates") && !r.sees("latest version") && !r.sees("Could not check"));
+    }
+    answer(Ok(Some("9.0.0")));
+    let mut r = Robot::new("news");
+    assert!(r.sees("Version 9.0.0 is available"));
+    // Asked for, every answer is shown.
+    for (next, shown) in [(Ok(None), "You have the latest version"), (Err("offline"), "Could not check: offline"), (Ok(Some("9.0.1")), "Version 9.0.1 is available")] {
+        answer(next);
+        r.click("Check for updates");
+        assert!(r.sees(shown), "{shown}");
+    }
+}
+
+#[test]
 fn creates_a_skin_from_the_start_screen() {
     let mut r = Robot::new("create");
     assert!(r.sees(concat!("OST ", env!("CARGO_PKG_VERSION"))));
@@ -466,6 +487,50 @@ fn hovering_a_line_shows_what_the_element_is() {
     r.app.add_layer(&ctx, "hitcircle".into(), RgbaImage::new(8, 8), Layer::fit(8, 8, (8, 8)));
     r.idle();
     assert!(r.sees("Not saved: the card shows") && !r.sees("Not in your skin"));
+}
+
+#[test]
+fn a_clicked_line_shows_no_card() {
+    let mut r = Robot::with_skin("quiet-card", OSU);
+    r.choose("hit50");
+    r.idle();
+    assert!(!r.sees("Shown after a hit worth 50"), "it would cover the editor");
+    let at = r.seen.iter().find(|s| s.0 == "hit50" && s.1.left() < 340.0 && s.1.top() > 150.0).unwrap().1.center();
+    r.frame(vec![Event::PointerMoved(pos2(900.0, 500.0))], Modifiers::NONE);
+    r.frame(vec![Event::PointerMoved(at)], Modifiers::NONE);
+    r.idle();
+    assert!(r.sees("Shown after a hit worth 50"), "back again after the pointer left");
+}
+
+#[test]
+fn nothing_is_written_while_the_game_takes_the_skin() {
+    use crate::osu::{fake::{GAME, HELD, OPENED, REFUSES}, Game};
+    let mut r = Robot::with_skin("held", OSU);
+    GAME.set(Game::Ready);
+    r.time += 2.0;
+    r.idle();
+    r.choose("hit100");
+    r.click("Edit current");
+    let before = r.bytes("hit100.png").unwrap();
+    // A skin the game does not take is not saved for it.
+    REFUSES.set(true);
+    r.click("Open in osu!");
+    assert_eq!((r.app.unsaved(), OPENED.get(), r.app.status.0.as_str()), (1, 0, "not this skin"));
+    REFUSES.set(false);
+    HELD.set(Some(None));
+    r.click("Open in osu!");
+    assert!(r.sees("osu! is taking the skin") && OPENED.get() == 1);
+    let taken = r.bytes("hit100.png").unwrap();
+    assert!(taken != before);
+    // Neither the keys nor the pointer reach the skin now.
+    r.undo();
+    r.click("← Home");
+    assert!(r.app.skin.is_some() && r.bytes("hit100.png").unwrap() == taken);
+    HELD.with_borrow_mut(|h| h.take()).flatten().unwrap().send(Ok(())).unwrap();
+    r.idle();
+    assert!(!r.sees("osu! is taking the skin") && r.app.status.0.contains("turned the skin on"));
+    r.undo();
+    assert_eq!(r.bytes("hit100.png").unwrap(), before);
 }
 
 #[test]

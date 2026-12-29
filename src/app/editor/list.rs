@@ -150,6 +150,7 @@ impl App {
             if !frames.is_empty() && !(self.unfolded.remove(name) && selected) {
                 self.unfolded.insert(name.clone());
             }
+            self.peek.clicked = Some(name.clone());
             self.select(name);
         }
         if frames.is_empty() {
@@ -170,6 +171,7 @@ impl App {
         let selected = self.selected.as_ref() == Some(frame);
         let dirty = self.edits.get(frame).is_some_and(|e| e.dirty);
         if self.line(ui, frame, std::slice::from_ref(frame), Look { indent: INDENT, room: 0.0, selected, dirty, present: true }).is_some_and(|(_, resp)| resp.clicked()) {
+            self.peek.clicked = Some(frame.clone());
             self.select(frame);
         }
     }

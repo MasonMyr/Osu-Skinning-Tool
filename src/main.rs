@@ -9,6 +9,7 @@ mod settings;
 mod skin;
 mod sound;
 mod theme;
+mod update;
 
 fn main() -> eframe::Result {
     lang::load();

@@ -3,7 +3,7 @@
 <p align="center">A free, open-source Windows app for making osu! skins.<br>Draw. See it move. Share the .osk.</p>
 <p align="center">
   <a href="https://github.com/MasonMyr/Osu-Skinning-Tool/releases/latest"><b>Download</b></a> ·
-  Version 0.1.2 ·
+  Version 0.1.3 ·
   <a href="CHANGELOG.md">What is new</a> ·
   <a href="https://masonmyr.github.io/Osu-Skinning-Tool/">Website</a> ·
   <a href="README.ru.md">Русский</a>
@@ -24,6 +24,10 @@ OST exists so that more people finish the skin they started. It knows the file n
 - **Animations without renaming.** Pick all frames at once, reorder them, play them at the speed from `skin.ini`.
 - **Nothing is lost.** The original file is kept before the first change, every step can be undone, and any element can be restored with one button.
 - **Use the editor you already know.** Open an element in Krita, Photoshop or anything else. Save there and OST picks it up.
+- **Straight into the game.** **Open in osu!** saves the skin and hands it to the running osu!stable, which turns it on and reloads it.
+- **You know what each file is.** Point at an element: a card says what it is and shows it moving in its scene, with your pictures.
+
+![A card next to the list: what hitcircle is and how it looks in play](docs/shots/cards.en.png)
 
 ![A walk through the preview: osu!, taiko, catch, mania with 4 and 7 keys, song select](docs/shots/tour.en.gif)
 
@@ -46,12 +50,13 @@ OST exists so that more people finish the skin they started. It knows the file n
 | **Disk** | About 29 MB: one `.exe`, nothing to install |
 | **Memory** | About 200 MB in use |
 
-Memory was measured in Task Manager terms (private memory) on Windows 11 with version 0.1.0 and skins of up to 700 files; it depends on the graphics driver and grows with a long undo history. Original files kept for undoing take extra space in the `.editor` folder of the skin and are not included in the exported `.osk`.
+Memory was measured as private working set on Windows 11 with version 0.1.3, on the start screen and with skins of up to 1,200 files open; it depends on the graphics driver and grows with a long undo history. Original files kept for undoing take extra space in the `.editor` folder of the skin and are not included in the exported `.osk`.
 
 ## Everything it does
 
 | | |
 |---|---|
+| **Preview** | Ten live scenes. Pause, results, song select, mods, taiko and mania are placed as measured on screenshots of osu!stable; [what differs](docs/preview-differences.md) is written down |
 | **Pictures** | Move, scale, stretch, rotate, crop, hue, saturation, brightness, text with an outline, hide or delete an element |
 | **Animations** | Frame strip with playback, add several files, duplicate, reorder, remove and bring back |
 | **Digits** | Circle numbers, score, combo and leaderboard drawn from any font in one go, with colour and outline |
@@ -63,6 +68,7 @@ Memory was measured in Task Manager terms (private memory) on Windows 11 with ve
 | **Check** | Broken files, wrong or missing sizes, frames that cover a static picture |
 | **.osk** | Install, export, find skins on [osuskins.net](https://osuskins.net) (the download itself happens in your browser) |
 | **Languages** | English and Russian |
+| **Updates** | At start OST asks GitHub for the number of the latest release and tells you if it is newer; nothing is downloaded on its own |
 
 Skins are made for osu!stable. osu!lazer can import the exported `.osk`, but lazer-only features are not edited here. The preview is close to the game, not identical to it: [what differs](docs/preview-differences.md).
 

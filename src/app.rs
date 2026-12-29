@@ -11,6 +11,7 @@ mod reference;
 #[cfg(test)]
 mod robot;
 mod tabs;
+mod updates;
 
 use crate::{preview, settings, skin::{self, catalog::{self, Element}, compose::{self, Layer}, report, Skin}, sound, theme};
 use dialogs::{digits, new_skin, text};
@@ -132,6 +133,7 @@ pub struct App {
     view: f64,
     /// Skin search, shown instead of the start screen.
     online: Option<online::Online>,
+    updates: updates::Updates,
     /// The other skin on the import tab and what is ticked in it.
     source: Option<Skin>,
     /// Its elements and their modes.
@@ -226,6 +228,7 @@ impl App {
             clock: 0.0,
             view: 0.0,
             online: None,
+            updates: updates::Updates::new(ctx),
             source: None,
             source_units: Vec::new(),
             source_thumbs: HashMap::new(),
@@ -523,6 +526,7 @@ impl App {
             ctx.send_viewport_cmd(egui::ViewportCommand::CancelClose);
             self.leave = Some(Leave::Exit);
         }
+        let busy = self.poll_in_game(&ctx);
         if let Some(leave) = self.leave {
             egui::Modal::new(egui::Id::unique("leave")).frame(theme::card()).show(&ctx, |ui| {
                 ui.label(RichText::new(tr!("You have unsaved changes", "Есть несохранённые изменения")).heading());
@@ -543,14 +547,14 @@ impl App {
                 });
             });
         }
-        if ctx.input_mut(|i| i.consume_key(egui::Modifiers::COMMAND, egui::Key::S)) {
+        if !busy && ctx.input_mut(|i| i.consume_key(egui::Modifiers::COMMAND, egui::Key::S)) {
             match self.tab {
                 Tab::Editor => self.save_current(),
                 Tab::Ini => self.save_ini(),
                 _ => {}
             }
         }
-        if self.skin.is_some() && self.tab != Tab::Ini && !ctx.egui_wants_keyboard_input() {
+        if !busy && self.skin.is_some() && self.tab != Tab::Ini && !ctx.egui_wants_keyboard_input() {
             let ctrl_shift = egui::Modifiers::COMMAND | egui::Modifiers::SHIFT;
             if ctx.input_mut(|i| i.consume_key(ctrl_shift, egui::Key::Z) || i.consume_key(egui::Modifiers::COMMAND, egui::Key::Y)) {
                 self.redo_step();
@@ -563,7 +567,7 @@ impl App {
             self.player.stop();
         }
         self.prepare(&ctx);
-        if let Some(path) = ctx.input(|i| i.raw.dropped_files.first().map(|f| f.path().to_path_buf())) {
+        if let Some(path) = ctx.input(|i| i.raw.dropped_files.first().map(|f| f.path().to_path_buf())).filter(|_| !busy) {
             if path.extension().is_some_and(|e| e.eq_ignore_ascii_case("osk")) {
                 self.install(&path);
             } else if self.skin.is_some() && self.tab == Tab::Preview {
