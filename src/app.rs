@@ -142,6 +142,7 @@ pub struct App {
     report: Option<(Vec<report::Group>, usize)>,
     player: sound::Player,
     in_game: open_in_game::OpenInGame,
+    peek: editor::peek::Peek,
 }
 
 /// The folder chosen last time, else where osu! usually is.
@@ -232,6 +233,7 @@ impl App {
             report: None,
             player: Default::default(),
             in_game: open_in_game::OpenInGame::new(),
+            peek: Default::default(),
         };
         // Optional argument: a skin folder to open right away.
         if let Some(dir) = std::env::args().nth(1) {
@@ -625,6 +627,7 @@ impl App {
                 }
             });
         });
+        self.peek(&ctx);
         self.toast(&ctx);
         // A finished gesture becomes one undo step.
         if !ctx.input(|i| i.pointer.any_down() || i.smooth_scroll_delta() != Vec2::ZERO)

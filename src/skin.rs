@@ -2,6 +2,7 @@
 pub mod archive;
 pub mod catalog;
 pub mod compose;
+pub mod describe;
 pub mod ini;
 pub mod report;
 

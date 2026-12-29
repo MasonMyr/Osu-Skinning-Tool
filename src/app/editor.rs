@@ -3,3 +3,4 @@ mod canvas;
 mod frames;
 mod inspector;
 mod list;
+pub mod peek;

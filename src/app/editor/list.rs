@@ -1,4 +1,5 @@
 //! The list of elements. An animation is one line; its frames open under it.
+use super::peek;
 use crate::{app::{dialogs::digits, App, Tab}, lang, skin::{self, catalog::{self, Element, MODES}}, theme};
 use egui::{vec2, Align2, Color32, FontId, Rect, RichText, Sense, StrokeKind, TextureHandle, Vec2};
 use std::collections::{BTreeSet, HashMap};
@@ -211,19 +212,22 @@ impl App {
         let mark = rect.right_center() - vec2(12.0 + room, 0.0);
         let note = if dirty {
             p.circle_filled(mark, 4.0, theme::PINK);
-            tr!("Not saved", "Не сохранено")
+            (tr!("Not saved", "Не сохранено"), theme::PINK)
         } else if blank {
             p.circle_filled(mark, 3.0, theme::RED);
-            tr!("Turned off: fully transparent, invisible in game", "Выключен: полностью прозрачный, в игре его не видно")
+            (tr!("Turned off: fully transparent, invisible in game", "Выключен: полностью прозрачный, в игре его не видно"), theme::RED)
         } else if present {
             p.circle_filled(mark, 3.0, theme::MINT);
-            tr!("In the skin", "Есть в скине")
+            (tr!("In the skin", "Есть в скине"), theme::MINT)
         } else {
             theme::trash(p, mark, theme::FOG);
-            tr!("Not in the skin: the game shows its default", "Нет в скине: игра покажет стандартный")
+            (tr!("Not in the skin: the game shows its default", "Нет в скине: игра покажет стандартный"), theme::FOG)
         };
         resp.widget_info(|| egui::WidgetInfo::selected(egui::Role::Button, true, selected, name));
-        Some((rect, resp.on_hover_cursor(egui::CursorIcon::PointingHand).on_hover_text(note)))
+        if resp.hovered() {
+            self.peek.line = Some(peek::Line { name: name.to_string(), rect, present, note, dirty });
+        }
+        Some((rect, resp.on_hover_cursor(egui::CursorIcon::PointingHand)))
     }
 }
 

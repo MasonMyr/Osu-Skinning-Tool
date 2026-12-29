@@ -6,12 +6,14 @@ What changed for people who use OST. The section of a version becomes the text o
 
 **New**
 
+- Rest the pointer on an element in the list: a card says what it is and shows it moving, the way the game does, with your saved pictures.
 - **Open in osu!** saves your changes and hands the skin to the running osu!stable, which turns it on and reloads it. The skin has to be in that game's Skins folder; the button is off while a beatmap is open.
 
 <details><summary>По-русски</summary>
 
 **Новое**
 
+- Задержите курсор на элементе в списке: карточка объяснит, что это, и покажет его в движении, как в игре, с вашими сохранёнными картинками.
 - Кнопка **«Открыть в osu!»** сохраняет правки и передаёт скин запущенной osu!stable: игра сама включает и перечитывает его. Скин должен лежать в папке Skins этой игры; пока открыта карта, кнопка недоступна.
 
 </details>

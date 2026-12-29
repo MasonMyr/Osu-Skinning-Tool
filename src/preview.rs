@@ -62,6 +62,8 @@ pub struct Cache {
     textures: HashMap<String, Option<(TextureHandle, f32)>>,
     /// File names making up an element's animation (one entry when static).
     frames: HashMap<String, Vec<String>>,
+    /// Where elements were found for their small previews.
+    cameras: HashMap<String, Option<Camera>>,
 }
 
 /// Speed of an animation.
@@ -90,6 +92,16 @@ struct Scene<'a> {
     skin: &'a Skin,
     cache: &'a mut Cache,
     missing: Vec<String>,
+    /// Top left corner of the whole field; `origin` moves inside it.
+    field: Pos2,
+    /// An element to look for, and where it was drawn, in field units.
+    seen: Option<(&'a str, Vec<Rect>)>,
+}
+
+impl<'a> Scene<'a> {
+    fn new(painter: Painter, origin: Pos2, k: f32, time: f64, skin: &'a Skin, cache: &'a mut Cache, ini: &'a str) -> Self {
+        Scene { painter, origin, k, time, since: None, rate: Rate::Skin, flip: None, ink: Color32::WHITE, ini, skin, cache, missing: Vec::new(), field: origin, seen: None }
+    }
 }
 
 impl Scene<'_> {
@@ -100,7 +112,9 @@ impl Scene<'_> {
             let std = |n: &str| catalog::template_of(n).is_some();
             let series = |sep: &str, has: &dyn Fn(&str) -> bool| (0..).map(|i| format!("{name}{sep}{i}")).take_while(|n| has(n)).collect::<Vec<_>>();
             // The skin's own files win over the standard ones; frames win over the static file.
-            let found = [series("-", &own), series("", &own), own(name).then(|| name.to_string()).into_iter().collect(), series("-", &std), series("", &std)]
+            // A frame stands for itself: `sliderb1` does not run through `sliderb10` and on.
+            let single = catalog::animation_of(name).is_some_and(|a| a.0 != name);
+            let found = [single.then(|| name.to_string()).into_iter().collect(), series("-", &own), series("", &own), own(name).then(|| name.to_string()).into_iter().collect(), series("-", &std), series("", &std)]
                 .into_iter()
                 .find(|f| !f.is_empty())
                 .unwrap_or_else(|| vec![name.to_string()]);
@@ -140,6 +154,14 @@ impl Scene<'_> {
         });
         self.cache.textures.insert(name, t.clone());
         t
+    }
+
+    fn mark(&mut self, name: &str, r: Rect) {
+        if let Some((wanted, found)) = &mut self.seen
+            && *wanted == name
+        {
+            found.push(Rect::from_min_max(((r.min - self.field) / self.k).to_pos2(), ((r.max - self.field) / self.k).to_pos2()));
+        }
     }
 
     fn at(&self, x: f32, y: f32) -> Pos2 {
@@ -188,6 +210,7 @@ impl Scene<'_> {
         let r = anchor.anchor_size(self.at(x, y), vec2(w, h) * self.k);
         let (r, uv) = self.mirrored(r, theme::WHOLE);
         self.painter.image(tex.id(), r, uv, tint);
+        self.mark(name, r);
         w
     }
 
@@ -219,6 +242,7 @@ impl Scene<'_> {
             mesh.vertices.push(egui::epaint::Vertex { pos: centre + rot * (corner * half), uv, color: tint });
         }
         mesh.indices = vec![0, 1, 2, 0, 2, 3];
+        self.mark(name, mesh.calc_bounds());
         self.painter.add(mesh);
     }
 
@@ -227,6 +251,7 @@ impl Scene<'_> {
         let Some((tex, _)) = self.texture(name) else { return };
         let (r, uv) = self.mirrored(Rect::from_min_size(self.at(x, y), vec2(w, h) * self.k), uv);
         self.painter.image(tex.id(), r, uv, tint);
+        self.mark(name, r);
     }
 
     /// Only the left `part` of the picture, the way the health bar drains.
@@ -234,6 +259,7 @@ impl Scene<'_> {
         let (Some((w, h)), Some((tex, _))) = (self.native(name), self.texture(name)) else { return };
         let r = Rect::from_min_size(self.at(x, y), vec2(w * part, h) * self.k);
         self.painter.image(tex.id(), r, Rect::from_min_max(pos2(0.0, 0.0), pos2(part, 1.0)), Color32::WHITE);
+        self.mark(name, r);
     }
 
     /// Turned to read upwards from the bottom edge at `left`; `offset` and `part` are along the picture itself.
@@ -245,6 +271,7 @@ impl Scene<'_> {
             mesh.vertices.push(egui::epaint::Vertex { pos: self.at(left + across * scale, 768.0 - along * scale), uv: pos2(u, v), color: Color32::WHITE });
         }
         mesh.indices = vec![0, 1, 2, 0, 2, 3];
+        self.mark(name, mesh.calc_bounds());
         self.painter.add(mesh);
     }
 
@@ -390,33 +417,182 @@ pub fn show(ui: &mut egui::Ui, skin: &Skin, cache: &mut Cache, ini: &str, view: 
         let light = ((1.0 - dim).clamp(0.0, 1.0) * 255.0) as u8;
         painter.image(tex.id(), Rect::from_center_size(rect.center(), size * cover), theme::WHOLE, Color32::from_gray(light));
     }
-    let mut s = Scene { painter, origin: rect.min, k, time, since: None, rate: Rate::Skin, flip: None, ink: Color32::WHITE, ini, skin, cache, missing: Vec::new() };
-    let (t, bare) = (time as f32, backdrop.is_none());
-    let fonts = Fonts::new(ini);
-    match scene {
-        OSU => osu::show(&mut s, &fonts, t),
-        TAIKO => taiko::show(&mut s, &fonts, t),
-        CATCH => catch::show(&mut s, &fonts, t),
-        MANIA => {
-            mania::show(&mut s, keys, t, &fonts.combo, fonts.combo_overlap);
-            top_right(&mut s, &fonts, t);
-        }
-        PAUSE => menu::pause(&mut s),
-        RESULTS => results::show(&mut s, &fonts, t, bare),
-        SPINNER => spinner::show(&mut s, &fonts, t),
-        MENU => menu::main(&mut s, t, bare),
-        SONGS => menu::songs(&mut s, t, bare),
-        _ => menu::mods(&mut s, t, bare),
-    }
+    let mut s = Scene::new(painter, rect.min, k, time, skin, cache, ini);
+    play(&mut s, scene, keys, backdrop.is_none());
     let missing = std::mem::take(&mut s.missing);
     if !missing.is_empty() {
         ui.colored_label(theme::ASH, trf!("Missing from both the skin and the template: {}", "Нет ни в скине, ни в шаблоне: {}", missing.join(", ")));
     }
 }
 
+/// Draws one scene.
+fn play(s: &mut Scene, scene: usize, keys: usize, bare: bool) {
+    let t = s.time as f32;
+    let fonts = Fonts::new(s.ini);
+    match scene {
+        OSU => osu::show(s, &fonts, t),
+        TAIKO => taiko::show(s, &fonts, t),
+        CATCH => catch::show(s, &fonts, t),
+        MANIA => {
+            mania::show(s, keys, t, &fonts.combo, fonts.combo_overlap);
+            top_right(s, &fonts, t);
+        }
+        PAUSE => menu::pause(s),
+        RESULTS => results::show(s, &fonts, t, bare),
+        SPINNER => spinner::show(s, &fonts, t),
+        MENU => menu::main(s, t, bare),
+        SONGS => menu::songs(s, t, bare),
+        _ => menu::mods(s, t, bare),
+    }
+}
+
+#[cfg(test)]
+impl Cache {
+    pub fn in_a_scene(&self, name: &str) -> bool {
+        matches!(self.cameras.get(name), Some(Some(_)))
+    }
+}
+
+/// Keys of the stage shown in a small preview: it uses all three kinds of columns.
+const PEEK_KEYS: usize = 7;
+/// Moments looked at to learn where an element appears.
+const SAMPLES: usize = 24;
+const SAMPLE_STEP: f64 = 0.25;
+/// A small preview never shows less of the field than this many units across.
+const CLOSEST: f32 = 240.0;
+/// Appearances this far apart are two different places.
+const APART: f32 = 120.0;
+
+/// Which scene has an element and what part of the field to look at.
+#[derive(Clone, Copy, PartialEq, Debug)]
+pub struct Camera {
+    scene: usize,
+    view: Rect,
+}
+
+/// The first place an element was drawn at, with everything that leads on from it: a digit of the
+/// score is also in the combo counter, and a view of both would show neither.
+fn place(found: &[Rect]) -> Option<Rect> {
+    let mut all = *found.first()?;
+    loop {
+        let before = all;
+        for r in found {
+            if all.expand(APART).intersects(*r) {
+                all = all.union(*r);
+            }
+        }
+        if all == before {
+            return Some(all);
+        }
+    }
+}
+
+/// A 16:9 window of the field around everything in `all`.
+fn around(all: Rect) -> Rect {
+    let width = (all.width() * 1.6).max(all.height() * 1.6 * 16.0 / 9.0).clamp(CLOSEST, WIDE);
+    let size = vec2(width, width * 9.0 / 16.0);
+    let fit = |centre: f32, size: f32, field: f32| (centre - size / 2.0).clamp(0.0, (field - size).max(0.0));
+    Rect::from_min_size(pos2(fit(all.center().x, size.x, WIDE), fit(all.center().y, size.y, 768.0)), size)
+}
+
+/// The scene that draws an element, the one of its mode first. Looked up once until the skin changes.
+// shortcut: the first look runs on the UI thread (about 0.2 s cold); spread it over frames if big skins stall.
+pub fn camera(painter: &Painter, skin: &Skin, cache: &mut Cache, ini: &str, name: &str, mode: &str) -> Option<Camera> {
+    if let Some(known) = cache.cameras.get(name) {
+        return *known;
+    }
+    let found = search(painter, skin, cache, ini, name, mode);
+    cache.cameras.insert(name.to_string(), found);
+    found
+}
+
+fn search(painter: &Painter, skin: &Skin, cache: &mut Cache, ini: &str, name: &str, mode: &str) -> Option<Camera> {
+    let painter = painter.with_clip_rect(Rect::NOTHING);
+    let own = catalog::MODES.iter().position(|m| *m == mode).filter(|m| *m <= MANIA);
+    let others = [OSU, TAIKO, CATCH, MANIA, PAUSE, RESULTS, SPINNER, MENU, SONGS, SONGS + 1];
+    for scene in own.into_iter().chain(others.into_iter().filter(|s| Some(*s) != own)) {
+        let mut s = Scene::new(painter.clone(), Pos2::ZERO, 1.0, 0.0, skin, cache, ini);
+        s.seen = Some((name, Vec::new()));
+        for step in 0..SAMPLES {
+            (s.time, s.origin) = (step as f64 * SAMPLE_STEP, s.field);
+            play(&mut s, scene, PEEK_KEYS, true);
+        }
+        let found = s.seen.map(|f| f.1).unwrap_or_default();
+        let inside = |r: &Rect| r.intersect(Rect::from_min_size(Pos2::ZERO, vec2(WIDE, 768.0)));
+        if let Some(all) = place(&found.iter().map(inside).filter(Rect::is_positive).collect::<Vec<_>>()) {
+            return Some(Camera { scene, view: around(all) });
+        }
+    }
+    None
+}
+
+/// A small moving picture in `area`: the element in its scene, or on its own when no scene draws it.
+/// Returns false when neither the skin nor the template has a picture.
+pub fn peek(painter: &Painter, area: Rect, skin: &Skin, cache: &mut Cache, ini: &str, (name, camera): (&str, Option<Camera>), time: f64) -> bool {
+    let painter = painter.with_clip_rect(area);
+    painter.rect_filled(area, 8.0, Color32::BLACK);
+    if let Some(Camera { scene, view }) = camera {
+        let k = area.width() / view.width();
+        let mut s = Scene::new(painter, area.min - view.min.to_vec2() * k, k, time, skin, cache, ini);
+        play(&mut s, scene, PEEK_KEYS, true);
+        return true;
+    }
+    let mut s = Scene::new(painter, area.min, 1.0, time, skin, cache, ini);
+    let Some((texture, factor)) = s.texture(name) else { return false };
+    let [w, h] = texture.resolution();
+    let size = vec2(w as f32, h as f32) / factor;
+    // Small elements are shown larger, but not so much that they turn into blur.
+    let shown = size * (area.width() * 0.9 / size.x).min(area.height() * 0.9 / size.y).min(2.0);
+    s.painter.image(texture.id(), Rect::from_center_size(area.center(), shown), theme::WHOLE, Color32::WHITE);
+    true
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn small_previews_find_their_element() {
+        let root = std::env::temp_dir().join(format!("osu-skin-editor-peek-{}", std::process::id()));
+        let skin = Skin::create(&root, "full", catalog::Template::FULL).unwrap();
+        let ctx = egui::Context::default();
+        theme::apply(&ctx);
+        let mut out = ctx.run_ui(Default::default(), |ui| {
+            let mut cache = Cache::default();
+            let mut of = |name: &str, mode: &str| camera(ui.painter(), &skin, &mut cache, "", name, mode);
+            for (name, mode, scene) in [("hitcircle", "osu!", OSU), ("taikohitcircle", "osu!taiko", TAIKO), ("fruit-pear", "osu!catch", CATCH), ("mania-key1", "osu!mania", MANIA), ("pause-retry", "Interface", PAUSE), ("spinner-approachcircle", "osu!", SPINNER), ("ranking-S", "Interface", RESULTS)] {
+                let found = of(name, mode).unwrap_or_else(|| panic!("{name} is in no scene"));
+                assert_eq!(found.scene, scene, "{name}");
+                let v = found.view;
+                assert!((v.width() / v.height() - 16.0 / 9.0).abs() < 0.01 && v.left() >= 0.0 && v.right() <= WIDE + 0.1, "{name}: {v:?}");
+            }
+            let digit = of("score-0", "Interface").unwrap();
+            assert!(digit.view.width() < 700.0, "one place, not the whole field: {digit:?}");
+            assert_eq!(of("count3", "Interface"), None, "no scene draws it: shown on its own");
+        });
+        out.textures_delta.clear();
+        std::fs::remove_dir_all(&root).unwrap();
+    }
+
+    #[test]
+    fn a_frame_is_not_the_start_of_another_run() {
+        let root = std::env::temp_dir().join(format!("osu-skin-editor-frame-{}", std::process::id()));
+        std::fs::create_dir_all(&root).unwrap();
+        for i in 0..20 {
+            image::RgbaImage::new(2, 2).save(root.join(format!("sliderb{i}.png"))).unwrap();
+        }
+        let skin = Skin::open(&root).unwrap();
+        let ctx = egui::Context::default();
+        let mut cache = Cache::default();
+        let mut out = ctx.run_ui(Default::default(), |ui| {
+            let mut s = Scene::new(ui.painter().clone(), Pos2::ZERO, 1.0, 0.5, &skin, &mut cache, "");
+            assert_eq!(s.frame("sliderb1"), "sliderb1");
+            s.frame("sliderb");
+        });
+        out.textures_delta.clear();
+        assert_eq!(cache.frames["sliderb"].len(), 20);
+        std::fs::remove_dir_all(&root).unwrap();
+    }
 
     #[test]
     fn colours_follow_the_skin() {

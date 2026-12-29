@@ -58,6 +58,7 @@ Memory was measured in Task Manager terms (private memory) on Windows 11 with ve
 | **skin.ini** | Text editor, colour pickers, a searchable key reference, reset to default |
 | **Sounds** | Listen, replace, mute, restore |
 | **Import** | Take single elements or all sounds from another skin |
+| **Element cards** | Point at an element to read what it is and see it moving in its scene |
 | **Open in osu!** | One button saves the skin, and the running osu!stable turns it on and reloads it |
 | **Check** | Broken files, wrong or missing sizes, frames that cover a static picture |
 | **.osk** | Install, export, find skins on [osuskins.net](https://osuskins.net) (the download itself happens in your browser) |
