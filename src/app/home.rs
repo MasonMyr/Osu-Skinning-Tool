@@ -12,6 +12,7 @@ impl App {
                 if theme::ghost(ui, tr!("Русский", "English")).clicked() {
                     lang::toggle();
                 }
+                self.updates.show(ui);
             });
         });
         self.new_skin_dialog(&ui.ctx().clone());

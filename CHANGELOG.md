@@ -2,10 +2,11 @@
 
 What changed for people who use OST. The section of a version becomes the text of its release.
 
-## Unreleased
+## 0.1.3
 
 **New**
 
+- OST looks for a newer version when it starts and says so on the start screen, where **Check for updates** asks again. It only reads the number of the latest release on GitHub; nothing is downloaded on its own.
 - The preview follows more of the game: the cursor turns, grows on a click and leaves the right kind of trail, the slider ball flips, combo bursts appear, the spinner blinks and fades the field, key presses are counted, fruit shows hyperdashes.
 - Pause, results, song select, mod select, osu!taiko and the osu!mania judgements stand where osu!stable draws them, measured on screenshots.
 - The Preview tab links to the list of known differences and to a form for reporting a new one.
@@ -16,6 +17,7 @@ What changed for people who use OST. The section of a version becomes the text o
 
 **Новое**
 
+- OST при запуске проверяет, нет ли новой версии, и пишет об этом на стартовом экране; там же кнопка **«Проверить обновления»**. Читается только номер последнего релиза на GitHub, сама программа ничего не скачивает.
 - Превью ближе к игре: курсор вращается, увеличивается при клике и оставляет правильный след, шар слайдера отражается, появляются комбобёрсты, спиннер мигает и затемняет поле, нажатия клавиш считаются, у фруктов виден гипердэш.
 - Пауза, результаты, выбор песни, моды, osu!taiko и оценки osu!mania стоят там же, где в osu!stable: положения замерены по снимкам из игры.
 - На вкладке «Просмотр» есть ссылки на список известных отличий и на форму для сообщения о новом.

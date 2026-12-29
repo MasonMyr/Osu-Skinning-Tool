@@ -20,6 +20,8 @@ pub struct Line {
 #[derive(Default)]
 pub struct Peek {
     pub line: Option<Line>,
+    /// A clicked line: no card until the pointer leaves it, it would cover the editor.
+    pub clicked: Option<String>,
     /// Which element is being looked at and since when.
     since: Option<(String, f64)>,
 }
@@ -33,6 +35,10 @@ impl App {
             self.peek = Default::default();
             return;
         };
+        if self.peek.clicked.as_ref() == Some(&line.name) {
+            return;
+        }
+        self.peek.clicked = None;
         if self.peek.since.as_ref().is_none_or(|s| s.0 != line.name) {
             self.peek.since = Some((line.name.clone(), self.now));
         }

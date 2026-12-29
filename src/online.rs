@@ -50,7 +50,13 @@ pub fn parse(html: &str) -> Vec<Found> {
     out
 }
 
-fn get(agent: &ureq::Agent, url: &str, query: &[(&str, &str)]) -> Result<Vec<u8>, String> {
+/// One agent with the certificates of Windows.
+pub fn agent() -> ureq::Agent {
+    let tls = ureq::tls::TlsConfig::builder().provider(ureq::tls::TlsProvider::NativeTls).root_certs(ureq::tls::RootCerts::PlatformVerifier).build();
+    ureq::Agent::config_builder().tls_config(tls).user_agent(env!("CARGO_PKG_NAME")).timeout_global(Some(Duration::from_secs(20))).build().into()
+}
+
+pub fn get(agent: &ureq::Agent, url: &str, query: &[(&str, &str)]) -> Result<Vec<u8>, String> {
     let mut request = agent.get(url);
     for (k, v) in query {
         request = request.query(*k, *v);
@@ -65,8 +71,7 @@ fn get(agent: &ureq::Agent, url: &str, query: &[(&str, &str)]) -> Result<Vec<u8>
 pub fn search(ctx: egui::Context, query: String, mode: &'static str, page: usize) -> mpsc::Receiver<Event> {
     let (tx, rx) = mpsc::channel();
     std::thread::spawn(move || {
-        let tls = ureq::tls::TlsConfig::builder().provider(ureq::tls::TlsProvider::NativeTls).root_certs(ureq::tls::RootCerts::PlatformVerifier).build();
-        let agent: ureq::Agent = ureq::Agent::config_builder().tls_config(tls).user_agent(env!("CARGO_PKG_NAME")).timeout_global(Some(Duration::from_secs(20))).build().into();
+        let agent = agent();
         let page = page.to_string();
         let mut params = vec![("q", query.as_str()), ("p", page.as_str())];
         if !mode.is_empty() {
