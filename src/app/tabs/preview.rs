@@ -21,6 +21,11 @@ impl App {
                 }
             }
         });
+        ui.horizontal(|ui| {
+            ui.colored_label(theme::FOG, tr!("Close to the game, not identical.", "Близко к игре, но не один в один."));
+            ui.hyperlink_to(tr!("What differs", "Что отличается"), concat!(env!("CARGO_PKG_REPOSITORY"), "/blob/main/docs/preview-differences.md"));
+            ui.hyperlink_to(tr!("Report a mismatch", "Сообщить о расхождении"), concat!(env!("CARGO_PKG_REPOSITORY"), "/issues/new?template=preview-mismatch.yml"));
+        });
         if self.playing {
             self.clock += dt.min(0.1);
             ui.ctx().request_repaint();

@@ -2,11 +2,15 @@
 use super::*;
 
 pub(super) fn show(s: &mut Scene, f: &Fonts, t: f32) {
-    // Sizes and places from osu!: the lane is 200 high, the drum 180 wide, the target in between.
+    // Sizes and places measured in osu!: the lane is 200 high, the drum 180 wide, the target in between.
     const NOTE: f32 = 0.742;
     const BIG: f32 = 1.142;
     const TARGET: f32 = 256.0;
-    const LANE: f32 = 300.0;
+    /// Top of the lane and its middle.
+    const TOP: f32 = 216.0;
+    const LANE: f32 = TOP + 100.0;
+    /// The strip above reaches a little behind the lane.
+    const STRIP: f32 = 225.0;
     const SPEED: f32 = 300.0;
     const GAP: f32 = 0.5;
     let red = Color32::from_rgb(235, 69, 44);
@@ -22,14 +26,14 @@ pub(super) fn show(s: &mut Scene, f: &Fonts, t: f32) {
 
     // The strip above the lane scrolls; the character stands on the lane in front of it.
     if let Some((w, h)) = s.native("taiko-slider").filter(|d| d.1 > 2.0 && d.0 / d.1 > 0.05) {
-        let w = w * 208.0 / h;
+        let w = w * STRIP / h;
         let mut x = -(t * 100.0).rem_euclid(w);
         while x < WIDE {
-            s.put("taiko-slider", Align2::LEFT_TOP, x, 0.0, Some((w, 208.0)), WHITE);
+            s.put("taiko-slider", Align2::LEFT_TOP, x, 0.0, Some((w, STRIP)), WHITE);
             x += w;
         }
     }
-    s.put("taiko-bar-right", Align2::LEFT_TOP, 180.0, 200.0, Some((WIDE - 180.0, 200.0)), WHITE);
+    s.put("taiko-bar-right", Align2::LEFT_TOP, 180.0, TOP, Some((WIDE - 180.0, 200.0)), WHITE);
     s.sprite("approachcircle", Align2::CENTER_CENTER, TARGET, LANE, 0.83, WHITE);
     s.sprite("taikobigcircle", Align2::CENTER_CENTER, TARGET, LANE, 0.8, Color32::from_white_alpha(56));
 
@@ -70,7 +74,7 @@ pub(super) fn show(s: &mut Scene, f: &Fonts, t: f32) {
     }
 
     // The drum covers what has passed. Its halves are one picture each, mirrored for the other side.
-    s.put("taiko-bar-left", Align2::LEFT_TOP, 0.0, 200.0, None, WHITE);
+    s.put("taiko-bar-left", Align2::LEFT_TOP, 0.0, TOP, None, WHITE);
     let version = skin_version(s.ini);
     // Before 2.1 the pictures were smaller and set into the drum.
     let ([inner_left, inner_right, inner_y], [outer_left, outer_right, outer_y]) = if version >= 2.1 { ([0.0, 90.0, 0.0], [0.0, 90.0, 0.0]) } else { ([28.8, 86.4, 49.6], [12.8, 84.8, 36.8]) };
@@ -87,12 +91,15 @@ pub(super) fn show(s: &mut Scene, f: &Fonts, t: f32) {
         for (on, x, mirrored) in [(left, x_left, left_mirrored), (right, x_right, !left_mirrored)] {
             if on {
                 let uv = if mirrored { Rect::from_min_max(pos2(1.0, 0.0), pos2(0.0, 1.0)) } else { theme::WHOLE };
-                s.piece(name, (x, 200.0 + y, w, h), uv, tint);
+                s.piece(name, (x, TOP + y, w, h), uv, tint);
             }
         }
     }
-    // Whatever the size of its picture, the character fits above the lane.
+    // Whatever the size of its picture, the character is 200 high at most and stands a little into the lane.
     let fit = s.native("pippidonidle").map_or(1.0, |d| (200.0 / d.1).min(1.0));
-    s.sprite("pippidonidle", Align2::LEFT_BOTTOM, 0.0, 200.0, fit, WHITE);
+    // The character keeps its own pace, whatever AnimationFramerate says.
+    s.rate = Rate::Own;
+    s.sprite("pippidonidle", Align2::LEFT_BOTTOM, 0.0, 255.0, fit, WHITE);
+    s.rate = Rate::Skin;
     top_right(s, f, t);
 }

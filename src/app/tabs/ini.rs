@@ -1,5 +1,5 @@
 //! The skin.ini tab and its reference popup (keys and defaults from the osu! wiki).
-use crate::{app::App, skin::{self, ini}, theme};
+use crate::{app::App, preview, skin::{self, ini}, theme};
 use egui::{vec2, RichText, Stroke};
 
 /// Section, key, default (or an example), English, Russian.
@@ -245,6 +245,9 @@ impl App {
                                 ui.spacing_mut().item_spacing.y = 0.0;
                                 ui.label(RichText::new(format!("{key}: {default}")).monospace());
                                 ui.colored_label(theme::ASH, about);
+                                if preview::ignores(s, key) {
+                                    ui.colored_label(theme::FOG, tr!("Not shown in the preview", "В превью не показывается"));
+                                }
                             });
                             ui.allocate_ui_with_layout(vec2(120.0, 32.0), egui::Layout::left_to_right(egui::Align::Center), |ui| {
                                 if s == "Mania" && several {
@@ -281,6 +284,22 @@ impl App {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Every key of the reference is either read by the preview or listed as not shown, here and in the document.
+    #[test]
+    fn every_key_is_previewed_or_said_not_to_be() {
+        let drawn = [include_str!("../../preview.rs"), include_str!("../../preview/osu.rs"), include_str!("../../preview/taiko.rs"), include_str!("../../preview/catch.rs"), include_str!("../../preview/mania.rs"), include_str!("../../preview/menu.rs"), include_str!("../../preview/spinner.rs"), include_str!("../../preview/results.rs")].concat();
+        let document = include_str!("../../../docs/preview-differences.md");
+        for &(section, key, ..) in KEYS {
+            if preview::ignores(section, key) {
+                assert!(document.contains(&format!("`{key}`")), "{key} is not in the document");
+                continue;
+            }
+            // Numbered keys are built from their stem.
+            let stem = key.trim_end_matches(|c: char| c.is_ascii_digit());
+            assert!(drawn.contains(&format!("\"{key}\"")) || stem != key && drawn.contains(&format!("{stem}{{")), "[{section}] {key} does nothing in the preview");
+        }
+    }
 
     #[test]
     fn a_mania_key_brings_its_section() {
