@@ -1,0 +1,49 @@
+name: Preview mismatch
+description: The preview shows something differently from osu!stable
+title: "Preview: "
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: First check [the known differences](https://github.com/MasonMyr/Osu-Skinning-Tool/blob/main/docs/preview-differences.md).
+  - type: input
+    id: version
+    attributes:
+      label: OST version
+      description: Shown in the title of the window.
+    validations:
+      required: true
+  - type: dropdown
+    id: scene
+    attributes:
+      label: Scene
+      options: [osu!, osu!taiko, osu!catch, osu!mania, Pause, Results, Spinner, Main menu, Song select, Mods, Element card]
+    validations:
+      required: true
+  - type: input
+    id: element
+    attributes:
+      label: Element
+      description: "File name without .png, for example hitcircle. For osu!mania add the number of keys."
+    validations:
+      required: true
+  - type: input
+    id: resolution
+    attributes:
+      label: Resolution of the game
+      description: "For example 1920x1080, full screen or window."
+    validations:
+      required: true
+  - type: textarea
+    id: screenshots
+    attributes:
+      label: Screenshots from osu!stable and from OST
+      description: "Both of the same moment if you can. The F12 key makes one in osu!. Cover your name if you do not want it seen."
+    validations:
+      required: true
+  - type: textarea
+    id: ini
+    attributes:
+      label: skin.ini
+      description: The file of the skin, or the part about this element.
+      render: ini

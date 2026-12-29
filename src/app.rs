@@ -7,6 +7,8 @@ mod home;
 mod online;
 mod open_in_game;
 #[cfg(test)]
+mod reference;
+#[cfg(test)]
 mod robot;
 mod tabs;
 

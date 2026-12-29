@@ -278,7 +278,7 @@ pub(super) fn show(s: &mut Scene, keys: usize, t: f32, combo_font: &str, combo_o
                 a => mix(0.7, 0.4, (a - 0.18) / 0.04),
             };
             (s.since, s.rate) = (Some(age), Rate::Fixed(20.0));
-            s.pop(&c.image(key, default), centre, c.number("ScorePosition", 300.0) * 1.6, scale, (age / 0.02).min((0.22 - age) / 0.04), white);
+            s.pop(&c.image(key, default), centre, c.number("ScorePosition", 325.0) * 1.6, scale, (age / 0.02).min((0.22 - age) / 0.04), white);
             (s.since, s.rate) = (None, Rate::Skin);
         }
     }

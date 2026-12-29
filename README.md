@@ -64,7 +64,7 @@ Memory was measured in Task Manager terms (private memory) on Windows 11 with ve
 | **.osk** | Install, export, find skins on [osuskins.net](https://osuskins.net) (the download itself happens in your browser) |
 | **Languages** | English and Russian |
 
-Skins are made for osu!stable. osu!lazer can import the exported `.osk`, but lazer-only features are not edited here. The preview is close to the game, not identical to it.
+Skins are made for osu!stable. osu!lazer can import the exported `.osk`, but lazer-only features are not edited here. The preview is close to the game, not identical to it: [what differs](docs/preview-differences.md).
 
 ## Build from source
 

@@ -16,6 +16,23 @@ pub fn scenes() -> [&'static str; 10] {
     ["osu!", "osu!taiko", "osu!catch", "osu!mania", tr!("Pause", "Пауза"), tr!("Results", "Результаты"), tr!("Spinner", "Спиннер"), tr!("Main menu", "Меню"), tr!("Song select", "Песни"), tr!("Mods", "Моды")]
 }
 
+/// skin.ini keys with nothing to show in the preview: sounds, breaks and a few mania details.
+const NOT_PREVIEWED: &[(&str, &str)] = &[
+    ("General", "Name"),
+    ("General", "Author"),
+    ("General", "CustomComboBurstSounds"),
+    ("General", "LayeredHitSounds"),
+    ("General", "SpinnerFrequencyModulate"),
+    ("Colours", "StarBreakAdditive"),
+    ("Mania", "ColumnRight"),
+    ("Mania", "ColourBreak"),
+    ("Mania", "WarningArrow"),
+];
+
+pub fn ignores(section: &str, key: &str) -> bool {
+    NOT_PREVIEWED.contains(&(section, key))
+}
+
 // Places in the list above.
 const OSU: usize = 0;
 const TAIKO: usize = 1;
@@ -74,6 +91,8 @@ enum Rate {
     Fixed(f64),
     /// Hit lighting: all frames within 0.17 s, at most 60 per second.
     Flash,
+    /// All frames within a second, whatever skin.ini says.
+    Own,
 }
 
 struct Scene<'a> {
@@ -129,6 +148,7 @@ impl Scene<'_> {
             Rate::Skin => frame_rate(self.ini, frames.len()),
             Rate::Fixed(r) => r,
             Rate::Flash => (frames.len() as f64 / 0.17).min(60.0),
+            Rate::Own => frames.len() as f64,
         };
         let at = match self.since {
             Some(age) => ((age as f64 * rate) as usize).min(frames.len() - 1),
@@ -224,13 +244,6 @@ impl Scene<'_> {
         self.put(name, Align2::CENTER_CENTER, x, y, None, Color32::WHITE);
     }
 
-    /// The game takes the middle only from the skin that brings the cursor.
-    fn cursor_middle(&mut self, x: f32, y: f32) {
-        if self.has("cursormiddle") || !self.has("cursor") {
-            self.c("cursormiddle", x, y);
-        }
-    }
-
     /// Centred and turned by `angle` radians.
     fn turned(&mut self, name: &str, x: f32, y: f32, scale: f32, angle: f32, tint: Color32) {
         let (Some((w, h)), Some((tex, _))) = (self.native(name), self.texture(name)) else { return };
@@ -273,6 +286,13 @@ impl Scene<'_> {
         mesh.indices = vec![0, 1, 2, 0, 2, 3];
         self.mark(name, mesh.calc_bounds());
         self.painter.add(mesh);
+    }
+
+    /// Like `turned`, but (x, y) is the top left corner when `centred` is off: the picture turns about it.
+    fn stamp(&mut self, name: &str, (x, y): (f32, f32), scale: f32, angle: f32, centred: bool, tint: Color32) {
+        let Some((w, h)) = self.native(name) else { return };
+        let off = if centred { egui::Vec2::ZERO } else { egui::emath::Rot2::from_angle(angle) * (vec2(w, h) * scale / 2.0) };
+        self.turned(name, x + off.x, y + off.y, scale, angle, tint);
     }
 
     /// Centred, at `scale` of the native size and `alpha` opacity.
@@ -376,7 +396,7 @@ impl Fonts {
 fn top_right(s: &mut Scene, f: &Fonts, t: f32) {
     let points = format!("{:08}", (t * 9137.0) as u64 % 100_000_000);
     s.glyphs(&f.score, &points, (WIDE - 8.0, 0.0), (1.0, 0.0), 1.0, f.score_overlap);
-    let below = s.native(&format!("{}-0", f.score)).map_or(48.0, |d| d.1) + 4.0;
+    let below = s.native(&format!("{}-0", f.score)).map_or(48.0, |d| d.1) + 6.0;
     s.glyphs(&f.score, "98.76%", (WIDE - 8.0, below), (1.0, 0.0), 0.6, f.score_overlap);
 }
 
@@ -451,6 +471,15 @@ impl Cache {
     pub fn in_a_scene(&self, name: &str) -> bool {
         matches!(self.cameras.get(name), Some(Some(_)))
     }
+}
+
+/// Where a scene draws an element at one moment, in field units.
+#[cfg(test)]
+pub fn drawn(painter: &Painter, skin: &Skin, cache: &mut Cache, ini: &str, scene: usize, name: &str, time: f64) -> Vec<Rect> {
+    let mut s = Scene::new(painter.with_clip_rect(Rect::NOTHING), Pos2::ZERO, 1.0, time, skin, cache, ini);
+    s.seen = Some((name, Vec::new()));
+    play(&mut s, scene, 4, true);
+    s.seen.map(|f| f.1).unwrap_or_default()
 }
 
 /// Keys of the stage shown in a small preview: it uses all three kinds of columns.
@@ -591,6 +620,84 @@ mod tests {
         });
         out.textures_delta.clear();
         assert_eq!(cache.frames["sliderb"].len(), 20);
+        std::fs::remove_dir_all(&root).unwrap();
+    }
+
+    /// Each of these settings changes what its scene draws at some moment of the loop.
+    #[test]
+    fn visual_settings_change_the_picture() {
+        let root = std::env::temp_dir().join(format!("osu-skin-editor-switches-{}", std::process::id()));
+        let skin = Skin::create(&root, "full", catalog::Template::FULL).unwrap();
+        // The old spinner has a picture of its own, the trail of loose prints has no cursormiddle.
+        let ctx = egui::Context::default();
+        theme::apply(&ctx);
+        let mut cache = Cache::default();
+        let mut drawn = |scene: usize, ini: &str| {
+            let mut all = String::new();
+            for step in 0..60 {
+                let mut out = ctx.run_ui(Default::default(), |ui| {
+                    let painter = ui.painter().with_clip_rect(Rect::EVERYTHING);
+                    let mut s = Scene::new(painter, Pos2::ZERO, 1.0, step as f64 * 0.21, &skin, &mut cache, ini);
+                    play(&mut s, scene, 4, true);
+                });
+                out.textures_delta.clear();
+                all += &format!("{:?}", out.shapes);
+            }
+            all
+        };
+        for (scene, section, line) in [
+            (OSU, "General", "CursorExpand: 0"),
+            (OSU, "General", "CursorRotate: 0"),
+            (OSU, "General", "CursorTrailRotate: 0"),
+            (OSU, "General", "CursorCentre: 0"),
+            (OSU, "General", "SliderBallFlip: 0"),
+            (OSU, "Colours", "SliderBall: 255,0,0"),
+            (OSU, "Colours", "InputOverlayText: 255,0,0"),
+            (OSU, "General", "HitCircleOverlayAboveNumer: 0"),
+            (SPINNER, "General", "SpinnerFadePlayfield: 1"),
+            (SPINNER, "General", "SpinnerNoBlink: 1"),
+            (CATCH, "CatchTheBeat", "HyperDash: 0,255,0"),
+            (CATCH, "CatchTheBeat", "HyperDashFruit: 0,255,0"),
+            (CATCH, "CatchTheBeat", "HyperDashAfterImage: 0,255,0"),
+        ] {
+            assert!(drawn(scene, "") != drawn(scene, &format!("[{section}]\n{line}\n")), "{line} changes nothing");
+        }
+        assert!(drawn(OSU, "") == drawn(OSU, ""), "the same settings draw the same");
+        std::fs::remove_dir_all(&root).unwrap();
+    }
+
+    /// Several combo bursts take turns, in another order when asked to.
+    #[test]
+    fn combo_bursts_take_turns() {
+        let root = std::env::temp_dir().join(format!("osu-skin-editor-burst-{}", std::process::id()));
+        std::fs::create_dir_all(&root).unwrap();
+        for i in 0..4 {
+            image::RgbaImage::new(10 + i, 10).save(root.join(format!("comboburst-{i}.png"))).unwrap();
+        }
+        let skin = Skin::open(&root).unwrap();
+        let ctx = egui::Context::default();
+        theme::apply(&ctx);
+        let order = |ini: &str| {
+            let mut cache = Cache::default();
+            (0..4).map(|n| {
+                let mut shown = None;
+                let mut out = ctx.run_ui(Default::default(), |ui| {
+                    for i in 0..4 {
+                        let painter = ui.painter().with_clip_rect(Rect::EVERYTHING);
+                        let mut s = Scene::new(painter, Pos2::ZERO, 1.0, n as f64 * 6.0 + 2.5, &skin, &mut cache, ini);
+                        s.seen = Some((["comboburst-0", "comboburst-1", "comboburst-2", "comboburst-3"][i], Vec::new()));
+                        play(&mut s, OSU, 4, true);
+                        if s.seen.is_some_and(|f| !f.1.is_empty()) {
+                            shown = Some(i);
+                        }
+                    }
+                });
+                out.textures_delta.clear();
+                shown.expect("a burst is on the screen")
+            }).collect::<Vec<_>>()
+        };
+        assert_eq!(order(""), [0, 1, 2, 3]);
+        assert_ne!(order("[General]\nComboBurstRandom: 1\n"), [0, 1, 2, 3]);
         std::fs::remove_dir_all(&root).unwrap();
     }
 
