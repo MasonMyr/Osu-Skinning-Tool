@@ -5,6 +5,7 @@ mod editor;
 mod external;
 mod home;
 mod online;
+mod open_in_game;
 #[cfg(test)]
 mod robot;
 mod tabs;
@@ -140,6 +141,7 @@ pub struct App {
     /// Problems found, and how many pictures exist in one size only.
     report: Option<(Vec<report::Group>, usize)>,
     player: sound::Player,
+    in_game: open_in_game::OpenInGame,
 }
 
 /// The folder chosen last time, else where osu! usually is.
@@ -229,6 +231,7 @@ impl App {
             import_filter: String::new(),
             report: None,
             player: Default::default(),
+            in_game: open_in_game::OpenInGame::new(),
         };
         // Optional argument: a skin folder to open right away.
         if let Some(dir) = std::env::args().nth(1) {
@@ -447,7 +450,12 @@ impl App {
         ui.horizontal(|ui| {
             let Some(skin) = &self.skin else { return };
             let name = skin::name_of(&skin.dir);
-            ui.label(RichText::new(name).monospace().color(theme::ASH));
+            // The rest of the bar has a fixed width; a long name gives way to it.
+            let room = (ui.available_width() - 1000.0).max(60.0);
+            ui.scope(|ui| {
+                ui.set_max_width(room);
+                ui.add(egui::Label::new(RichText::new(name).monospace().color(theme::ASH)).truncate());
+            });
             if theme::ghost(ui, tr!("← Home", "← На главную")).clicked() {
                 let ctx = ui.ctx().clone();
                 self.request_leave(&ctx, Leave::Home);
@@ -460,10 +468,11 @@ impl App {
                 if unsaved == 0 && theme::ghost(ui, tr!("Export .osk", "Экспорт .osk")).clicked() {
                     self.export();
                 }
+                self.open_in_game_button(ui);
                 ui.add_space(8.0);
                 let mut tab = self.tab as usize;
                 // Right-to-left layout would mirror the tabs, so they get their own.
-                ui.allocate_ui_with_layout(vec2(600.0, 34.0), egui::Layout::left_to_right(egui::Align::Center), |ui| {
+                ui.allocate_ui_with_layout(vec2(530.0, 34.0), egui::Layout::left_to_right(egui::Align::Center), |ui| {
                     theme::tabs(ui, "tabs", &tr!(["Element", "Preview", "Import", "Sounds", "Check", "skin.ini"], ["Элемент", "Просмотр", "Импорт", "Звуки", "Проверка", "skin.ini"]), &mut tab);
                 });
                 let tab = [Tab::Editor, Tab::Preview, Tab::Import, Tab::Sounds, Tab::Check, Tab::Ini][tab];

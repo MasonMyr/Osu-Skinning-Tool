@@ -392,6 +392,39 @@ fn an_animation_without_a_still_picture_is_whole() {
 }
 
 #[test]
+fn opens_the_skin_in_the_game() {
+    use crate::osu::{fake::{GAME, OPENED}, Game};
+    let mut r = Robot::with_skin("open", OSU);
+    let look = |r: &mut Robot, game| {
+        GAME.set(game);
+        r.time += 2.0;
+        r.idle();
+    };
+    // Nothing is sent without the game or in the middle of a beatmap.
+    for game in [Game::Missing, Game::Busy] {
+        look(&mut r, game);
+        r.click("Open in osu!");
+        assert_eq!(OPENED.get(), 0, "{game:?}");
+    }
+    look(&mut r, Game::Ready);
+    r.choose("hit100");
+    r.click("Edit current");
+    assert_eq!((r.app.unsaved(), OPENED.get()), (1, 0), "never by itself");
+    r.click("Open in osu!");
+    r.calm();
+    assert_eq!((r.app.unsaved(), OPENED.get()), (0, 1));
+    assert!(r.app.status.0.contains("turned the skin on") && r.bytes("hit100@2x.png").is_some());
+    // What cannot be saved must not reach the game.
+    r.app.selected = None;
+    r.click("skin.ini");
+    r.click("7K");
+    std::fs::write(r.skin().dir.join("skin.ini"), "[General]\r\nName: theirs\r\n").unwrap();
+    r.click("Open in osu!");
+    assert!(r.sees("Which version do you want?") || r.app.ini_conflict);
+    assert_eq!(OPENED.get(), 1);
+}
+
+#[test]
 fn plays_every_scene() {
     let mut r = Robot::with_skin("scenes", Template::FULL);
     r.click("Preview");
