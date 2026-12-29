@@ -425,6 +425,50 @@ fn opens_the_skin_in_the_game() {
 }
 
 #[test]
+fn hovering_a_line_shows_what_the_element_is() {
+    let mut r = Robot::with_skin("peek", OSU);
+    r.app.filter = "hit".into();
+    r.idle();
+    let line = |r: &Robot, name: &str| r.seen.iter().find(|s| s.0 == name && s.1.left() < 340.0 && s.1.top() > 150.0).unwrap().1.center();
+    let list = r.seen.iter().filter(|s| s.1.left() < 340.0).map(|s| s.1).collect::<Vec<_>>();
+    let at = line(&r, "hitcircle");
+    r.frame(vec![Event::PointerMoved(at)], Modifiers::NONE);
+    assert!(!r.sees("The circle you click"), "not at once");
+    r.idle();
+    assert!(r.sees("The circle you click") && r.sees("In the skin") && !r.sees("Not in your skin"));
+    // Nothing moves in the list and no click happened.
+    assert_eq!(r.seen.iter().filter(|s| s.1.left() < 340.0).map(|s| s.1).collect::<Vec<_>>(), list);
+    assert!(r.app.selected.is_none());
+    // A digit is shown in its scene, not taken for a frame of something.
+    r.app.filter = "score-0".into();
+    r.idle();
+    let at = line(&r, "score-0");
+    r.frame(vec![Event::PointerMoved(at)], Modifiers::NONE);
+    r.idle();
+    assert!(r.app.cache.in_a_scene("score-0"));
+    r.app.filter = "hit".into();
+    r.idle();
+    let at = line(&r, "hitcircle");
+    r.frame(vec![Event::PointerMoved(at)], Modifiers::NONE);
+    r.idle();
+    r.frame(vec![Event::PointerMoved(pos2(900.0, 500.0))], Modifiers::NONE);
+    r.frame(Vec::new(), Modifiers::NONE);
+    assert!(!r.sees("The circle you click"), "gone with the pointer");
+    // One the skin lacks says so.
+    r.app.delete("hitcircle");
+    r.idle();
+    let at = line(&r, "hitcircle");
+    r.frame(vec![Event::PointerMoved(at)], Modifiers::NONE);
+    r.idle();
+    assert!(r.sees("Not in your skin: showing the standard picture"));
+    // An unsaved picture is not forgotten by the card.
+    let ctx = r.ctx.clone();
+    r.app.add_layer(&ctx, "hitcircle".into(), RgbaImage::new(8, 8), Layer::fit(8, 8, (8, 8)));
+    r.idle();
+    assert!(r.sees("Not saved: the card shows") && !r.sees("Not in your skin"));
+}
+
+#[test]
 fn plays_every_scene() {
     let mut r = Robot::with_skin("scenes", Template::FULL);
     r.click("Preview");
