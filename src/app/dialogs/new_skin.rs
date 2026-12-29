@@ -1,6 +1,5 @@
 //! The "new skin" popup: name, how much to put in it and for which modes.
-use super::App;
-use crate::{catalog::Template, skin::Skin, theme};
+use crate::{app::App, skin::{catalog::Template, Skin}, theme};
 use egui::{vec2, RichText};
 
 const MODES: [&str; 4] = ["osu!", "taiko", "catch", "mania"];
@@ -11,19 +10,19 @@ pub struct NewSkin {
 }
 
 impl App {
-    pub(super) fn open_new_skin(&mut self) {
+    pub(in crate::app) fn open_new_skin(&mut self) {
         // The last choice is kept for the next skin.
         self.creating = Some(NewSkin { template: self.template, error: None });
     }
 
-    pub(super) fn new_skin_dialog(&mut self, ctx: &egui::Context) {
+    pub(in crate::app) fn new_skin_dialog(&mut self, ctx: &egui::Context) {
         let Some(mut d) = self.creating.take() else { return };
         let (mut create, mut cancel) = (false, false);
         let modal = egui::Modal::new(egui::Id::unique("new-skin")).frame(theme::card()).show(ctx, |ui| {
             ui.set_width(440.0);
             ui.spacing_mut().item_spacing.y = 12.0;
             ui.label(RichText::new(tr!("New skin", "Новый скин")).heading());
-            let field = ui.add(egui::TextEdit::singleline(&mut self.new_name).hint_text(tr!("Skin name", "Название скина")).margin(egui::Margin::symmetric(12, 8)).desired_width(f32::INFINITY));
+            let field = ui.add(theme::field(&mut self.new_name, tr!("Skin name", "Название скина")).desired_width(f32::INFINITY));
             if ui.memory(|m| m.focused().is_none()) {
                 field.request_focus();
             }

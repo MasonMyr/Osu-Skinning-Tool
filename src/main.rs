@@ -2,12 +2,8 @@
 #[macro_use]
 mod lang;
 mod app;
-mod archive;
-mod catalog;
-mod compose;
 mod online;
 mod preview;
-mod report;
 mod settings;
 mod skin;
 mod sound;

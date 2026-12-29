@@ -40,9 +40,17 @@ impl Scene<'_> {
             self.pop("cursortrail", x, y, 1.0, 1.0 - i as f32 / 16.0, Color32::WHITE);
         }
         let (x, y) = path(t);
-        let anchor = if ini_get(self.ini, "General", "CursorCentre") == Some("0") { Align2::LEFT_TOP } else { Align2::CENTER_CENTER };
+        let anchor = if ini::get(self.ini, "General", "CursorCentre") == Some("0") { Align2::LEFT_TOP } else { Align2::CENTER_CENTER };
         self.put("cursor", anchor, x, y, None, Color32::WHITE);
         self.cursor_middle(x, y);
+    }
+}
+
+/// The pause screen.
+pub(super) fn pause(s: &mut Scene) {
+    s.cover("pause-overlay", WHITE);
+    for (i, name) in ["pause-continue", "pause-retry", "pause-back"].into_iter().enumerate() {
+        s.c(name, MID, 224.0 + 160.0 * i as f32);
     }
 }
 
@@ -136,7 +144,7 @@ pub(super) fn songs(s: &mut Scene, t: f32, own_back: bool) {
     match s.native("songselect-top") {
         Some((w, h)) => {
             if w < WIDE {
-                s.piece("songselect-top", w, 0.0, WIDE - w, h, Rect::from_min_max(pos2(0.995, 0.0), pos2(1.0, 1.0)), white);
+                s.piece("songselect-top", (w, 0.0, WIDE - w, h), Rect::from_min_max(pos2(0.995, 0.0), pos2(1.0, 1.0)), white);
             }
             s.put("songselect-top", Align2::LEFT_TOP, 0.0, 0.0, None, white);
         }

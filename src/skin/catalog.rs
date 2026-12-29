@@ -88,7 +88,7 @@ impl Template {
     /// Does a new skin get the picture at template `path`? A minimal one leaves flashes, popups,
     /// note tails, the cursor centre and other extras to the game.
     pub fn includes(self, path: &str) -> bool {
-        let stem = split(path.rsplit('/').next().unwrap_or(path)).0;
+        let stem = stem_of(path);
         let name = animation_of(stem).map_or(stem, |a| a.0);
         let listed = |list: &str| list.split_whitespace().any(|n| n == name || n.strip_suffix('*').is_some_and(|p| stem.starts_with(p)));
         let folder = path.split('/').next().unwrap_or("");
@@ -102,7 +102,7 @@ impl Template {
 
 /// Pictures several modes use: having them does not mean a skin is made for the mode they are listed under.
 pub fn is_shared(stem: &str) -> bool {
-    let mut folders = TEMPLATE.iter().filter(|t| split(t.0.rsplit('/').next().unwrap_or("")).0 == stem).map(|t| t.0.split('/').next());
+    let mut folders = TEMPLATE.iter().filter(|t| stem_of(t.0) == stem).map(|t| t.0.split('/').next());
     let first = folders.next();
     stem == "approachcircle" || SHARED.split_whitespace().any(|n| n == stem) || folders.any(|f| Some(f) != first)
 }
@@ -159,6 +159,11 @@ pub fn split(file: &str) -> (&str, u32) {
     stem.strip_suffix("@2x").map_or((stem, 1), |s| (s, 2))
 }
 
+/// Element name of a template path: `hit100` for `osu!/Hitburst/hit100@2x.png`.
+pub fn stem_of(path: &str) -> &str {
+    split(path.rsplit('/').next().unwrap_or(path)).0
+}
+
 fn sd_size(png: &[u8], factor: u32) -> (u32, u32) {
     let (w, h) = png_size(png);
     ((w / factor).max(1), (h / factor).max(1))
@@ -169,6 +174,12 @@ pub fn template_of(name: &str) -> Option<(&'static [u8], u32)> {
         let (stem, factor) = split(path.rsplit('/').next()?);
         (stem == name).then_some((*bytes, factor))
     })
+}
+
+/// The standard picture that stands for an element: its own, or the first frame of an animation
+/// that has only frames.
+pub fn face_of(name: &str) -> Option<(&'static [u8], u32)> {
+    template_of(name).or_else(|| animation_of(name).filter(|a| a.0 == name).and_then(|(base, sep)| template_of(&format!("{base}{sep}0"))))
 }
 
 /// The name as the game documents it: skins write `HitCircle.png`, and Windows does not care.
@@ -203,13 +214,13 @@ mod tests {
     #[test]
     fn templates_name_real_pictures() {
         use super::{Template, REQUIRED, SHARED, TEMPLATE};
-        let stems: Vec<&str> = TEMPLATE.iter().map(|(p, _)| super::split(p.rsplit('/').next().unwrap()).0).collect();
+        let stems: Vec<&str> = TEMPLATE.iter().map(|(p, _)| super::stem_of(p)).collect();
         for name in REQUIRED.iter().chain([&SHARED]).flat_map(|l| l.split_whitespace()) {
             let found = stems.iter().any(|s| *s == name || super::animation_of(s).is_some_and(|a| a.0 == name) || name.strip_suffix('*').is_some_and(|p| s.starts_with(p)));
             assert!(found, "no template picture for {name}");
         }
         let pick = |full, modes| Template { full, modes };
-        let has = |t: Template, stem: &str| TEMPLATE.iter().any(|(p, _)| super::split(p.rsplit('/').next().unwrap()).0 == stem && t.includes(p));
+        let has = |t: Template, stem: &str| TEMPLATE.iter().any(|(p, _)| super::stem_of(p) == stem && t.includes(p));
         // Full osu! + mania: extras of both, nothing from the other two.
         let two = pick(true, [true, false, false, true]);
         assert!(has(two, "lighting") && has(two, "cursormiddle") && has(two, "mania-note1L-3") && has(two, "pause-retry"));

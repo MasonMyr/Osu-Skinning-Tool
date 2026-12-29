@@ -20,7 +20,7 @@ fn main() {
     if env::var_os("CARGO_CFG_WINDOWS").is_some() {
         winresource::WindowsResource::new().set_icon("assets/icon.ico").compile().unwrap();
     }
-    let root = Path::new(&env::var("CARGO_MANIFEST_DIR").unwrap()).join("src/templates");
+    let root = Path::new(&env::var("CARGO_MANIFEST_DIR").unwrap()).join("assets/templates");
     println!("cargo:rerun-if-changed={}", root.display());
     let mut out = String::from("pub static TEMPLATE: &[(&str, &[u8])] = &[\n");
     walk(&root, &root, &mut out);

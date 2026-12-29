@@ -3,7 +3,7 @@
 <p align="center">A free, open-source Windows app for making osu! skins.<br>Draw. See it move. Share the .osk.</p>
 <p align="center">
   <a href="https://github.com/MasonMyr/Osu-Skinning-Tool/releases/latest"><b>Download</b></a> ·
-  Version 0.1.1 ·
+  Version 0.1.2 ·
   <a href="CHANGELOG.md">What is new</a> ·
   <a href="https://masonmyr.github.io/Osu-Skinning-Tool/">Website</a> ·
   <a href="README.ru.md">Русский</a>
@@ -81,8 +81,8 @@ With the GNU toolchain, `dlltool`, `as`, `windres` and `ar` from a full MinGW-w6
 
 Bug reports, ideas, translations and pull requests are welcome. Good places to start:
 
-- **A wrong position in the preview.** Attach a screenshot from the game next to one from OST. Scenes live in [`src/preview.rs`](src/preview.rs).
-- **A missing element.** The list comes from the folders in `src/templates` and from [`src/catalog.rs`](src/catalog.rs).
+- **A wrong position in the preview.** Attach a screenshot from the game next to one from OST. Scenes live in [`src/preview`](src/preview).
+- **A missing element.** The list comes from the folders in `assets/templates` and from [`src/skin/catalog.rs`](src/skin/catalog.rs).
 - **A translation.** Every string sits next to its Russian version in `tr!("English", "Русский")`, see [`src/lang.rs`](src/lang.rs).
 
 Please run `cargo test` before opening a pull request.
@@ -91,6 +91,6 @@ Please run `cargo test` before opening a pull request.
 
 The code is under the [MIT License](LICENSE).
 
-The pictures in `src/templates` are **not** covered by it. Part of them comes from [ppy/osu-resources](https://github.com/ppy/osu-resources), © ppy Pty Ltd, [CC BY-NC 4.0](https://creativecommons.org/licenses/by-nc/4.0/): do not use them commercially.
+The pictures in `assets/templates` are **not** covered by it. Part of them comes from [ppy/osu-resources](https://github.com/ppy/osu-resources), © ppy Pty Ltd, [CC BY-NC 4.0](https://creativecommons.org/licenses/by-nc/4.0/): do not use them commercially.
 
 OST is a fan project. It is not affiliated with or endorsed by osu! or ppy Pty Ltd.

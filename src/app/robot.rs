@@ -1,8 +1,8 @@
 //! Drives the real interface without a window: finds buttons by their text, clicks, types, drags,
 //! and checks what ended up on disk. Native file dialogs are the only thing it cannot reach.
 use super::*;
-use crate::catalog::Template;
-use egui::{Event, Key, Modifiers, PointerButton, RawInput, Shape};
+use crate::skin::{catalog::Template, ini};
+use egui::{pos2, Event, Key, Modifiers, PointerButton, Pos2, RawInput, Rect, Shape};
 
 struct Robot {
     ctx: egui::Context,
@@ -11,6 +11,8 @@ struct Robot {
     root: PathBuf,
     /// Text on the screen after the last frame, bottom layer first.
     seen: Vec<(String, Rect)>,
+    /// Red marks: elements that are turned off.
+    off: usize,
 }
 
 fn collect(shape: &Shape, clip: Rect, out: &mut Vec<(String, Rect)>) {
@@ -33,7 +35,7 @@ impl Robot {
         let ctx = egui::Context::default();
         let mut app = App::new(&ctx);
         app.skins_dir = root.clone();
-        let mut robot = Robot { ctx, app, time: 1.0, root, seen: Vec::new() };
+        let mut robot = Robot { ctx, app, time: 1.0, root, seen: Vec::new(), off: 0 };
         robot.idle();
         robot
     }
@@ -55,6 +57,7 @@ impl Robot {
         let mut out = self.ctx.run_ui(input, |ui| app.frame(ui));
         out.textures_delta.clear();
         self.seen.clear();
+        self.off = out.shapes.iter().filter(|s| matches!(&s.shape, Shape::Circle(c) if c.fill == theme::RED)).count();
         for s in &out.shapes {
             collect(&s.shape, s.clip_rect, &mut self.seen);
         }
@@ -277,6 +280,17 @@ fn works_with_frames() {
     assert_eq!(r.skin().frames("hit300").len(), 2);
     r.undo();
     assert_eq!(r.skin().frames("hit300").len(), 3);
+    // One from the middle: the drawn one moves up. Then the last: the one before it is chosen.
+    r.click("1");
+    r.click("Remove this");
+    r.calm();
+    assert_eq!((r.skin().frames("hit300").len(), r.app.selected.as_deref()), (2, Some("hit300-1")));
+    assert_eq!(r.bytes("hit300-1@2x.png").unwrap(), drawn);
+    r.click("Remove this");
+    assert_eq!((r.skin().frames("hit300").len(), r.app.selected.as_deref()), (1, Some("hit300-0")));
+    r.undo();
+    r.undo();
+    assert_eq!(r.skin().frames("hit300").len(), 3);
     r.click("Remove all");
     assert!(r.skin().frames("hit300").is_empty());
     r.undo();
@@ -296,6 +310,85 @@ fn draws_digits_from_the_list() {
     assert!(r.bytes("default-4.png").unwrap() != before && r.bytes("default-4@2x.png").is_some());
     r.undo();
     assert_eq!(r.bytes("default-4.png").unwrap(), before);
+}
+
+#[test]
+fn typed_percents_mean_percents() {
+    let mut r = Robot::with_skin("percent", OSU);
+    r.app.open_digits();
+    r.idle();
+    // With and without the sign, with a comma, and beyond the limits.
+    for (from, typed, shown) in [("100%", "150", "150%"), ("150%", "75%", "75%"), ("75%", "62,4", "62%"), ("62%", "900", "200%")] {
+        let field = r.find(from);
+        r.click_at(field);
+        r.write(typed);
+        r.key(Key::Enter, Modifiers::NONE);
+        assert!(r.sees(shown), "{typed}: {:?}", r.seen.iter().filter(|s| s.0.contains('%')).collect::<Vec<_>>());
+    }
+}
+
+#[test]
+fn animations_fold_in_the_list() {
+    let mut r = Robot::with_skin("fold", OSU);
+    let picture = RgbaImage::from_pixel(8, 8, image::Rgba([200, 0, 0, 255]));
+    r.app.on_disk("hit300", ["hit300", "hit300-0", "hit300-1"].map(String::from).into(), |s| s.add_frames("hit300", "-", &[picture.clone(), picture], (8, 8))).unwrap();
+    r.app.filter = "hit300".into();
+    r.idle();
+    // The same names are also in the search field, on the canvas and in the right column.
+    let line = |r: &Robot, name: &str| r.seen.iter().find(|s| s.0 == name && s.1.left() < 340.0 && s.1.top() > 150.0).map(|s| s.1);
+    let listed = |r: &Robot, name: &str| line(r, name).is_some();
+    let press = |r: &mut Robot, name: &str| r.click_at(line(r, name).unwrap().center());
+    assert!(listed(&r, "hit300") && !listed(&r, "hit300-0"));
+    // The name selects and opens, again on the name closes.
+    press(&mut r, "hit300");
+    assert!(listed(&r, "hit300-0") && r.app.selected.as_deref() == Some("hit300"));
+    let (parent, child) = (line(&r, "hit300").unwrap(), line(&r, "hit300-1").unwrap());
+    assert!(child.left() > parent.left() && child.top() > parent.top());
+    press(&mut r, "hit300-1");
+    assert!(r.app.selected.as_deref() == Some("hit300-1") && listed(&r, "hit300-0"));
+    press(&mut r, "hit300");
+    press(&mut r, "hit300");
+    assert!(!listed(&r, "hit300-0"));
+    // The arrow opens without selecting anything else; a search for a frame shows it at once.
+    r.app.selected = Some("hit50".into());
+    r.idle();
+    r.click_at(pos2(332.0, line(&r, "hit300").unwrap().center().y));
+    assert!(listed(&r, "hit300-0") && r.app.selected.as_deref() == Some("hit50"));
+    r.app.unfolded.clear();
+    r.choose("hit300-1");
+}
+
+#[test]
+fn an_animation_without_a_still_picture_is_whole() {
+    let mut r = Robot::with_skin("still", OSU);
+    let frame = |r: &Robot, i: u32, alpha: u8| {
+        RgbaImage::from_pixel(8, 8, image::Rgba([200, 0, 0, alpha])).save(r.skin().dir.join(format!("hit300-{i}.png"))).unwrap();
+    };
+    std::fs::remove_file(r.skin().dir.join("hit300.png")).unwrap();
+    // It fades in, which does not make it blank.
+    for (i, alpha) in [(0, 0), (1, 255), (2, 255)] {
+        frame(&r, i, alpha);
+    }
+    r.app.refresh();
+    r.app.unfolded.insert("hit300".into());
+    r.app.filter = "hit300".into();
+    r.idle();
+    assert_eq!(r.off, 1, "only the empty frame inside, not the animation");
+    let name = r.seen.iter().find(|s| s.0 == "hit300" && s.1.top() > 150.0).unwrap().1.center();
+    r.click_at(name);
+    assert_eq!(r.app.selected.as_deref(), Some("hit300"));
+    assert!(r.app.base.as_ref().unwrap().current.is_some());
+    r.click("Delete");
+    assert!(r.skin().frames("hit300").is_empty());
+    r.undo();
+    assert_eq!(r.skin().frames("hit300").len(), 3);
+    // One the skin lacks shows the standard picture on the canvas too.
+    r.app.filter.clear();
+    r.app.delete("sliderb");
+    r.app.selected = Some("sliderb".into());
+    r.idle();
+    let base = r.app.base.as_ref().unwrap();
+    assert!(base.absent && base.original.is_some());
 }
 
 #[test]
@@ -335,10 +428,10 @@ fn edits_skin_ini() {
     r.click("Save skin.ini");
     r.calm();
     let text = String::from_utf8(r.bytes("skin.ini").unwrap()).unwrap();
-    assert_eq!((skin::ini_get(&text, "General", "CursorExpand"), skin::ini_get(&text, "Mania", "Keys")), (Some("1"), Some("7")));
+    assert_eq!((ini::get(&text, "General", "CursorExpand"), ini::get(&text, "Mania", "Keys")), (Some("1"), Some("7")));
     // The default text is only written on request, and can be dropped.
     r.click("Default");
-    assert!(r.app.ini_dirty && skin::ini_get(r.app.ini.as_ref().unwrap(), "Mania", "Keys").is_none());
+    assert!(r.app.ini_dirty && ini::get(r.app.ini.as_ref().unwrap(), "Mania", "Keys").is_none());
     r.click("Discard edits");
     assert_eq!(r.app.ini.as_ref().unwrap(), &text);
     // Typing into the editor itself.
@@ -539,7 +632,7 @@ fn undoes_sounds_and_digit_overlap() {
     r.choose("default-3");
     r.click("All digits from a font…");
     r.click("Create · 10");
-    let overlap = |r: &Robot| skin::ini_get(r.app.ini.as_ref().unwrap(), "Fonts", "HitCircleOverlap").unwrap().to_string();
+    let overlap = |r: &Robot| ini::get(r.app.ini.as_ref().unwrap(), "Fonts", "HitCircleOverlap").unwrap().to_string();
     assert_eq!((overlap(&r).as_str(), r.app.ini_dirty), ("0", true));
     r.undo();
     assert_eq!((overlap(&r).as_str(), r.app.ini_dirty), ("7", false));
@@ -557,9 +650,9 @@ fn asks_when_another_program_changed_skin_ini() {
         assert_eq!(r.bytes("skin.ini").unwrap(), theirs.as_bytes(), "nothing is overwritten without asking");
         r.click(answer);
         let text = String::from_utf8(r.bytes("skin.ini").unwrap()).unwrap();
-        assert_eq!((skin::ini_get(&text, "General", "Name"), r.app.ini_dirty), (Some(name), false));
+        assert_eq!((ini::get(&text, "General", "Name"), r.app.ini_dirty), (Some(name), false));
         assert_eq!(r.app.ini.as_ref().unwrap(), &text);
-        std::fs::write(r.skin().dir.join("skin.ini"), skin::default_ini("mine")).unwrap();
+        std::fs::write(r.skin().dir.join("skin.ini"), ini::default("mine")).unwrap();
         r.app.load_ini();
     }
 }

@@ -2,7 +2,7 @@
 use std::path::PathBuf;
 
 fn file(name: &str) -> Option<PathBuf> {
-    std::env::var_os("APPDATA").map(|p| PathBuf::from(p).join("osu-skin-editor").join(name))
+    std::env::var_os("APPDATA").map(|p| PathBuf::from(p).join(env!("CARGO_PKG_NAME")).join(name))
 }
 
 pub fn load(name: &str) -> Option<String> {

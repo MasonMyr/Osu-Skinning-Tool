@@ -2,6 +2,34 @@
 
 What changed for people who use OST. The section of a version becomes the text of its release.
 
+## 0.1.2
+
+**New**
+
+- An animation is one line in the element list, in the mode it belongs to. The arrow on the right, or a click on the name, opens its frames.
+- Buttons next to the canvas are grouped by what they do: the picture, another program, the element in the skin.
+- **Remove this** takes the selected frame out of an animation.
+- A fully transparent element has a red dot in the list instead of the word "blank".
+
+**Fixed**
+
+- A size typed in **Digits from a font** is taken as a percentage: 150 or 150% gives 150%, not 200%. The same goes for cropping and for dimming the preview background.
+
+<details><summary>По-русски</summary>
+
+**Новое**
+
+- Анимация занимает в списке элементов одну строку, в своём режиме. Стрелка справа или нажатие на название открывает её кадры.
+- Кнопки рядом с холстом сгруппированы по смыслу: картинка, другая программа, элемент в скине.
+- Кнопка **«Убрать этот»** убирает из анимации выбранный кадр.
+- Полностью прозрачный элемент отмечен в списке красной точкой, а не словом «пусто».
+
+**Исправлено**
+
+- Размер, введённый в окне **«Цифры из шрифта»**, читается как проценты: 150 или 150% даёт 150%, а не 200%. То же с обрезкой и затемнением фона в просмотре.
+
+</details>
+
 ## 0.1.1
 
 **New**

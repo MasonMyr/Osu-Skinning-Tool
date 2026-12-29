@@ -63,7 +63,7 @@ impl App {
 
     pub(super) fn external_buttons(&mut self, ui: &mut egui::Ui, stem: &str, size: (u32, u32)) {
         let program = self.editor.as_ref().and_then(|p| p.file_stem()).map(|n| n.to_string_lossy().into_owned());
-        let label = program.as_ref().map_or_else(|| tr!("Edit in another program…", "Редактировать в программе…").to_string(), |n| trf!("Edit in {n}", "Редактировать в {n}"));
+        let label = program.as_ref().map_or_else(|| tr!("Edit in another program…", "Открыть в программе…").to_string(), |n| trf!("Edit in {n}", "Открыть в {n}"));
         let hint = tr!("Opens the file of this element. Changes are picked up when you save it there. Note: MS Paint loses transparency", "Откроет файл элемента. Изменения подхватятся после сохранения там. Учтите: Paint теряет прозрачность");
         if theme::ghost(ui, &label).on_hover_text(hint).clicked() {
             self.edit_externally(stem, size);

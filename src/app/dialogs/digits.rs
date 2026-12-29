@@ -1,8 +1,8 @@
 //! A whole set of skin digits drawn from one font: circle numbers, score, combo, leaderboard.
-use super::{text::{font_picker, read_font, render, FONTS}, texture, App};
-use crate::{compose::Layer, skin::{self, Skin}, theme};
+use super::text::{font_picker, read_font, render, FONTS};
+use crate::{app::{texture, App}, skin::{self, compose::Layer, ini, Skin}, theme};
 use ab_glyph::{Font, FontVec, PxScale};
-use egui::{pos2, vec2, RichText, TextureHandle};
+use egui::{vec2, RichText, TextureHandle};
 use image::{imageops, RgbaImage};
 use std::{collections::BTreeSet, path::PathBuf};
 
@@ -111,12 +111,12 @@ fn write(skin: &Skin, font: &FontVec, sets: &[&Set], size: f32, style: &Style) -
 }
 
 impl App {
-    pub(super) fn open_digits(&mut self) {
+    pub(in crate::app) fn open_digits(&mut self) {
         let Some(skin) = &self.skin else { return };
         let ini = self.settings();
         // A prefix may name a folder, but never one outside the skin.
-        let prefix = |key: &str, default: &str| skin::ini_get(ini, "Fonts", key).map(|v| v.replace('\\', "/")).filter(|v| !v.is_empty() && skin::inside(v)).unwrap_or(default.into());
-        let overlap = |key: &'static str| skin::ini_get(ini, "Fonts", key).and_then(|v| v.parse().ok()).filter(|v: &f32| v.is_finite()).map(|v| (key, v));
+        let prefix = |key: &str, default: &str| ini::get(ini, "Fonts", key).map(|v| v.replace('\\', "/")).filter(|v| !v.is_empty() && skin::inside(v)).unwrap_or(default.into());
+        let overlap = |key: &'static str| ini::get(ini, "Fonts", key).and_then(|v| v.parse().ok()).filter(|v: &f32| v.is_finite()).map(|v| (key, v));
         let (circle, score, combo) = (prefix("HitCirclePrefix", "default"), prefix("ScorePrefix", "score"), prefix("ComboPrefix", "score"));
         let set = |label: &str, prefix: String, signs: bool, overlap, on: bool| {
             let zero = format!("{prefix}-0");
@@ -140,7 +140,7 @@ impl App {
         self.digits = Some(DigitsDialog { sets, font: FONTS[0].1.into(), style, size: 1.0, reset_overlap: true, preview: None });
     }
 
-    pub(super) fn digits_dialog(&mut self, ctx: &egui::Context) {
+    pub(in crate::app) fn digits_dialog(&mut self, ctx: &egui::Context) {
         let Some(mut d) = self.digits.take() else { return };
         if d.preview.is_none() {
             let row = read_font(&d.font).and_then(|font| draw(&font, "0123456789.,%x", 48.0 * d.size, &d.style));
@@ -163,10 +163,7 @@ impl App {
             ui.painter().rect_filled(area, 8.0, theme::GRAPHITE);
             match &d.preview {
                 Some(Ok(tex)) => {
-                    let [w, h] = tex.resolution();
-                    let full = vec2(w as f32, h as f32) / 2.0;
-                    let shown = full * ((area.width() - 24.0) / full.x).min((area.height() - 24.0) / full.y).min(1.0);
-                    ui.painter().image(tex.id(), egui::Rect::from_center_size(area.center(), shown), egui::Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0)), egui::Color32::WHITE);
+                    theme::picture(ui.painter(), area.shrink(12.0), tex, 0.5, egui::Color32::WHITE);
                 }
                 Some(Err(e)) => {
                     ui.colored_label(theme::GOLD, e);
@@ -185,7 +182,7 @@ impl App {
                 });
                 ui.end_row();
                 ui.label(tr!("Size", "Размер"));
-                changed |= ui.add(egui::Slider::new(&mut d.size, 0.5..=2.0).custom_formatter(|v, _| format!("{:.0}%", v * 100.0))).on_hover_text(tr!("100% keeps the height of the digits the skin has now", "100% сохраняет высоту цифр, которые сейчас в скине")).changed();
+                changed |= ui.add(theme::percent(&mut d.size, 0.5..=2.0)).on_hover_text(tr!("100% keeps the height of the digits the skin has now", "100% сохраняет высоту цифр, которые сейчас в скине")).changed();
                 ui.end_row();
             });
             changed |= ui.checkbox(&mut d.style.same_width, tr!("Equal width, so the score does not jitter", "Одинаковая ширина, чтобы счёт не дрожал")).changed();
@@ -229,9 +226,9 @@ impl App {
         let mut message = trf!("Digits drawn: {made}. Undo with Ctrl+Z", "Нарисовано цифр и знаков: {made}. Отмена: Ctrl+Z");
         if let (true, Ok(ini)) = (d.reset_overlap, &mut self.ini) {
             let keys: Vec<&'static str> = sets.iter().filter_map(|s| s.overlap).filter(|o| o.1 > 0.0).map(|o| o.0).collect();
-            let old: Vec<(&'static str, String)> = keys.iter().map(|k| (*k, skin::ini_get(ini, "Fonts", k).unwrap_or("0").to_string())).collect();
+            let old: Vec<(&'static str, String)> = keys.iter().map(|k| (*k, ini::get(ini, "Fonts", k).unwrap_or("0").to_string())).collect();
             for key in &keys {
-                *ini = skin::ini_set(ini, "Fonts", key, "0");
+                *ini = ini::set(ini, "Fonts", key, "0");
             }
             // The same Ctrl+Z returns the overlap.
             if let Some(step) = self.undo.last_mut() {
@@ -288,7 +285,7 @@ mod tests {
         let size = |f: &str| image::image_dimensions(root.join(f)).unwrap();
         assert_eq!((size("fonts/num-7.png").1, size("fonts/num-7@2x.png").1), (60, 120));
         assert!(root.join("fonts/num-percent.png").is_file() && root.join("default-3@2x.png").is_file());
-        assert_eq!(skin::ini_get(app.ini.as_ref().unwrap(), "Fonts", "ScoreOverlap"), Some("0"));
+        assert_eq!(ini::get(app.ini.as_ref().unwrap(), "Fonts", "ScoreOverlap"), Some("0"));
         app.undo_step();
         assert!(!root.join("fonts/num-7.png").exists() && !root.join("default-3.png").exists());
         assert_eq!(size("fonts/num-0.png"), (20, 60));

@@ -1,8 +1,11 @@
 //! The single way the app changes picture and sound files: undoable, redoable, and rolled back when
 //! it fails half way.
 use super::{App, Edit};
-use crate::{catalog, skin::{self, Skin, Snapshot}};
+use crate::skin::{catalog, ini, Skin, Snapshot};
 use std::collections::BTreeSet;
+
+/// How many steps back are remembered.
+const UNDO_LIMIT: usize = 200;
 
 /// One Ctrl+Z or Ctrl+Y: how things were on the other side of a change.
 // shortcut: kept in memory; spill to .editor if long sessions with huge pictures need too much of it.
@@ -28,7 +31,7 @@ impl App {
     pub(super) fn push_undo(&mut self, step: Step) {
         self.redo.clear();
         self.undo.push(step);
-        if self.undo.len() > 200 {
+        if self.undo.len() > UNDO_LIMIT {
             self.undo.remove(0);
         }
     }
@@ -108,8 +111,8 @@ impl App {
         }
         if let Ok(text) = &mut self.ini {
             for (key, value) in step.fonts {
-                back.fonts.push((key, skin::ini_get(text, "Fonts", key).unwrap_or("0").to_string()));
-                *text = skin::ini_set(text, "Fonts", key, &value);
+                back.fonts.push((key, ini::get(text, "Fonts", key).unwrap_or("0").to_string()));
+                *text = ini::set(text, "Fonts", key, &value);
             }
             self.ini_dirty = *text != self.ini_disk;
         }
@@ -185,13 +188,13 @@ impl App {
     pub(super) fn bring_back(&mut self, name: &str) {
         let mut stems = self.family(name);
         let same = |stem: &str| stem == name || catalog::frame_parent(stem) == Some(name);
-        stems.extend(catalog::TEMPLATE.iter().map(|t| catalog::split(t.0.rsplit('/').next().unwrap()).0).filter(|s| same(s)).map(String::from));
+        stems.extend(catalog::TEMPLATE.iter().map(|t| catalog::stem_of(t.0)).filter(|s| same(s)).map(String::from));
         let result = self.on_disk(name, stems, |skin| {
             if skin.is_edited(name) {
                 skin.revert(name)?;
             }
             if !skin.has(name) && skin.frames(name).is_empty() {
-                skin.add_standard(|path| same(catalog::split(path.rsplit('/').next().unwrap()).0))?;
+                skin.add_standard(|path| same(catalog::stem_of(path)))?;
             }
             Ok(())
         });
@@ -201,7 +204,7 @@ impl App {
     /// Adds every standard picture of one mode, for a skin made without it.
     pub(super) fn add_mode(&mut self, folder: &str) {
         let pick = |path: &str| path.split('/').next() == Some(folder);
-        let stems = catalog::TEMPLATE.iter().filter(|t| pick(t.0)).map(|t| catalog::split(t.0.rsplit('/').next().unwrap()).0.to_string()).collect();
+        let stems = catalog::TEMPLATE.iter().filter(|t| pick(t.0)).map(|t| catalog::stem_of(t.0).to_string()).collect();
         let result = self.on_disk("", stems, |skin| skin.add_standard(pick));
         self.say(result.map(|added| trf!("Elements added: {}", "Добавлено элементов: {}", added.len())));
     }
@@ -210,7 +213,7 @@ impl App {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::compose::Layer;
+    use crate::skin::compose::Layer;
     use image::{Rgba, RgbaImage};
 
     fn picture(width: u32) -> RgbaImage {

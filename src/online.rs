@@ -66,7 +66,7 @@ pub fn search(ctx: egui::Context, query: String, mode: &'static str, page: usize
     let (tx, rx) = mpsc::channel();
     std::thread::spawn(move || {
         let tls = ureq::tls::TlsConfig::builder().provider(ureq::tls::TlsProvider::NativeTls).root_certs(ureq::tls::RootCerts::PlatformVerifier).build();
-        let agent: ureq::Agent = ureq::Agent::config_builder().tls_config(tls).user_agent("osu-skin-editor").timeout_global(Some(Duration::from_secs(20))).build().into();
+        let agent: ureq::Agent = ureq::Agent::config_builder().tls_config(tls).user_agent(env!("CARGO_PKG_NAME")).timeout_global(Some(Duration::from_secs(20))).build().into();
         let page = page.to_string();
         let mut params = vec![("q", query.as_str()), ("p", page.as_str())];
         if !mode.is_empty() {

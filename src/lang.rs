@@ -31,7 +31,7 @@ pub fn toggle() {
     settings::save("lang", if ru { "ru" } else { "en" });
 }
 
-/// Name of an element or sound group. In the data they are English, like the folders in `src/templates`.
+/// Name of an element or sound group. In the data they are English, like the folders in `assets/templates`.
 pub fn group(name: &str) -> &str {
     if ru() { russian(name).unwrap_or(name) } else { name }
 }
@@ -79,7 +79,7 @@ fn russian(name: &str) -> Option<&'static str> {
 mod tests {
     #[test]
     fn every_group_is_english_and_translated() {
-        let elements = crate::catalog::elements();
+        let elements = crate::skin::catalog::elements();
         let groups = elements.iter().map(|e| e.group.as_str()).chain(crate::sound::KNOWN.iter().map(|g| g.0));
         for g in groups {
             assert!(g.is_ascii() && super::russian(g).is_some(), "{g}");

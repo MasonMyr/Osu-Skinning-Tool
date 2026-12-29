@@ -1,6 +1,5 @@
 //! The skin.ini tab and its reference popup (keys and defaults from the osu! wiki).
-use super::App;
-use crate::{skin, theme};
+use crate::{app::App, skin::{self, ini}, theme};
 use egui::{vec2, RichText, Stroke};
 
 /// Section, key, default (or an example), English, Russian.
@@ -87,13 +86,83 @@ const KEYS: &[Key] = &[
 
 /// Adds a key with its default; a new `[Mania]` section needs its `Keys` line first.
 fn add_key(text: &str, section: &str, key: &str, value: &str) -> String {
-    let text = if section == "Mania" && skin::ini_get(text, "Mania", "Keys").is_none() { skin::ini_set(text, "Mania", "Keys", "4") } else { text.to_string() };
-    skin::ini_set(&text, section, key, value)
+    let text = if section == "Mania" && ini::get(text, "Mania", "Keys").is_none() { ini::set(text, "Mania", "Keys", "4") } else { text.to_string() };
+    ini::set(&text, section, key, value)
 }
 
 impl App {
-    pub(super) fn ini_tab(&mut self, ui: &mut egui::Ui) {
-        let name = self.skin.as_ref().map(|s| s.dir.file_name().unwrap_or_default().to_string_lossy().into_owned()).unwrap_or_default();
+    pub(in crate::app) fn load_ini(&mut self) {
+        let Some(skin) = &self.skin else { return };
+        self.ini = skin.read_ini();
+        self.ini_view = skin.read_ini_loosely();
+        self.ini_disk = self.ini.clone().unwrap_or_default();
+        self.ini_dirty = false;
+    }
+
+    /// Settings of the skin for everything but the editor of the file itself.
+    pub(in crate::app) fn settings(&self) -> &str {
+        self.ini.as_deref().unwrap_or(&self.ini_view)
+    }
+
+    /// Writes skin.ini unless another program changed it meanwhile; then the user decides.
+    pub(in crate::app) fn store_ini(&mut self) -> Result<(), String> {
+        let (Some(skin), Ok(text)) = (&self.skin, &self.ini) else { return Ok(()) };
+        if skin.read_ini()? != self.ini_disk {
+            self.ini_conflict = true;
+            self.leave = None;
+            return Err(tr!("skin.ini was changed by another program", "skin.ini изменён другой программой").into());
+        }
+        skin.write_ini(text)?;
+        self.ini_disk = text.clone();
+        self.ini_dirty = false;
+        Ok(())
+    }
+
+    pub(in crate::app) fn save_ini(&mut self) {
+        if self.ini_dirty && self.ini.is_ok() {
+            let result = self.store_ini();
+            self.say(result.map(|()| tr!("skin.ini saved", "skin.ini сохранён").to_string()));
+        }
+    }
+
+    pub(in crate::app) fn conflict_dialog(&mut self, ctx: &egui::Context) {
+        if !self.ini_conflict {
+            return;
+        }
+        let modal = egui::Modal::new(egui::Id::unique("ini-conflict")).frame(theme::card()).show(ctx, |ui| {
+            ui.set_width(460.0);
+            ui.label(RichText::new(tr!("skin.ini was changed by another program", "skin.ini изменён другой программой")).heading());
+            ui.colored_label(theme::ASH, tr!("Your edits here and the changes in the file cannot both stay. Which version do you want?", "Правки здесь и изменения в файле не могут остаться вместе. Какую версию оставить?"));
+            ui.horizontal(|ui| {
+                if theme::primary(ui, tr!("Mine", "Мою")).clicked() {
+                    self.ini_conflict = false;
+                    match self.skin.as_ref().map(|s| s.read_ini()) {
+                        Some(Ok(now)) => {
+                            self.ini_disk = now;
+                            self.save_ini();
+                        }
+                        Some(Err(e)) => self.say(Err(e)),
+                        None => {}
+                    }
+                }
+                if theme::ghost(ui, tr!("The one in the file", "Ту, что в файле")).clicked() {
+                    self.ini_conflict = false;
+                    self.load_ini();
+                    self.cache = Default::default();
+                    self.say(Ok(tr!("skin.ini loaded from the file", "skin.ini загружен из файла").into()));
+                }
+                if theme::ghost(ui, tr!("Decide later", "Решить позже")).clicked() {
+                    self.ini_conflict = false;
+                }
+            });
+        });
+        if modal.should_close() {
+            self.ini_conflict = false;
+        }
+    }
+
+    pub(in crate::app) fn ini_tab(&mut self, ui: &mut egui::Ui) {
+        let name = self.skin.as_ref().map(|s| skin::name_of(&s.dir)).unwrap_or_default();
         let text = match &mut self.ini {
             Ok(t) => t,
             Err(e) => {
@@ -104,11 +173,11 @@ impl App {
         let (mut changed, mut save, mut reload) = (false, false, false);
         ui.horizontal_wrapped(|ui| {
             for (key, default) in [("Combo1", [255, 192, 0]), ("Combo2", [0, 202, 0]), ("Combo3", [18, 124, 255]), ("Combo4", [242, 24, 57]), ("SliderBorder", [255, 255, 255])] {
-                let parsed: Vec<u8> = skin::ini_get(text, "Colours", key).unwrap_or("").split(',').filter_map(|p| p.trim().parse().ok()).collect();
+                let parsed: Vec<u8> = ini::get(text, "Colours", key).unwrap_or("").split(',').filter_map(|p| p.trim().parse().ok()).collect();
                 let mut rgb = <[u8; 3]>::try_from(parsed).unwrap_or(default);
                 ui.label(key);
                 if ui.color_edit_button_srgb(&mut rgb).changed() {
-                    *text = skin::ini_set(text, "Colours", key, &format!("{},{},{}", rgb[0], rgb[1], rgb[2]));
+                    *text = ini::set(text, "Colours", key, &format!("{},{},{}", rgb[0], rgb[1], rgb[2]));
                     changed = true;
                 }
             }
@@ -127,7 +196,7 @@ impl App {
             save |= ui.add_enabled_ui(self.ini_dirty || changed, |ui| theme::primary(ui, tr!("Save skin.ini", "Сохранить skin.ini"))).inner.clicked();
             reload = ui.add_enabled_ui(self.ini_dirty, |ui| theme::ghost(ui, tr!("Discard edits", "Убрать правки"))).inner.clicked();
             if theme::ghost(ui, tr!("Default", "По умолчанию")).on_hover_text(tr!("Replace the text with a new skin's skin.ini. Nothing is written until you save", "Заменить текст на skin.ini нового скина. Файл не меняется, пока не сохраните")).clicked() {
-                *text = skin::default_ini(&name);
+                *text = ini::default(&name);
                 changed = true;
             }
             if theme::ghost(ui, tr!("Reference", "Справка")).clicked() {
@@ -153,12 +222,12 @@ impl App {
                     });
                 });
                 ui.colored_label(theme::FOG, tr!("Keys are case sensitive. “Add” writes the key with the value shown; then save the file.", "Регистр в ключах важен. «Добавить» вписывает ключ с показанным значением; затем сохраните файл."));
-                ui.add(egui::TextEdit::singleline(search).hint_text(tr!("Search", "Поиск")).margin(egui::Margin::symmetric(12, 8)).desired_width(f32::INFINITY));
+                ui.add(theme::field(search, tr!("Search", "Поиск")).desired_width(f32::INFINITY));
                 let find = search.to_lowercase();
                 let height = (ui.ctx().content_rect().height() - 240.0).max(200.0);
                 egui::ScrollArea::vertical().max_height(height).min_scrolled_height(height).auto_shrink(false).show(ui, |ui| {
                     let mut section = "";
-                    let several = skin::mania_sections(text) > 1;
+                    let several = ini::mania_sections(text) > 1;
                     for &(s, key, default, en, ru) in KEYS {
                         let about = tr!(en, ru);
                         if !format!("{s} {key} {about}").to_lowercase().contains(&find) {
@@ -180,7 +249,7 @@ impl App {
                             ui.allocate_ui_with_layout(vec2(120.0, 32.0), egui::Layout::left_to_right(egui::Align::Center), |ui| {
                                 if s == "Mania" && several {
                                     ui.colored_label(theme::FOG, tr!("add by hand", "впишите сами")).on_hover_text(tr!("This skin.ini has several [Mania] sections, one per key count. Write the key into the one you need", "В этом skin.ini несколько секций [Mania], по одной на число клавиш. Впишите ключ в нужную"));
-                                } else if skin::ini_get(text, s, key).is_some() {
+                                } else if ini::get(text, s, key).is_some() {
                                     ui.colored_label(theme::MINT, tr!("in file", "в файле"));
                                 } else if theme::ghost(ui, tr!("Add", "Добавить")).clicked() {
                                     *text = add_key(text, s, key, default);
@@ -216,8 +285,8 @@ mod tests {
     #[test]
     fn a_mania_key_brings_its_section() {
         let text = add_key("[General]\r\nName: a\r\n", "Mania", "HitPosition", "402");
-        assert_eq!(skin::ini_get(&text, "Mania", "Keys"), Some("4"));
-        assert_eq!(skin::ini_get(&text, "Mania", "HitPosition"), Some("402"));
-        assert_eq!((skin::mania_sections(&text), skin::mania_sections(&format!("{text}[mania] // 7K\r\nKeys: 7"))), (1, 2));
+        assert_eq!(ini::get(&text, "Mania", "Keys"), Some("4"));
+        assert_eq!(ini::get(&text, "Mania", "HitPosition"), Some("402"));
+        assert_eq!((ini::mania_sections(&text), ini::mania_sections(&format!("{text}[mania] // 7K\r\nKeys: 7"))), (1, 2));
     }
 }

@@ -1,7 +1,17 @@
 //! A skin folder on disk. Editor data lives in `.editor/`, which osu! ignores.
-use crate::{catalog::{self, Template}, compose::{self, Layer}};
+pub mod archive;
+pub mod catalog;
+pub mod compose;
+pub mod ini;
+pub mod report;
+
+use catalog::Template;
+use compose::Layer;
 use image::RgbaImage;
 use std::{collections::BTreeSet, fs, io, path::{Path, PathBuf}};
+
+/// Our own folder inside a skin.
+const DATA: &str = ".editor";
 
 pub struct Skin {
     pub dir: PathBuf,
@@ -15,6 +25,11 @@ fn ctx<T, E: std::fmt::Display>(r: Result<T, E>, what: &Path) -> Res<T> {
 
 pub fn load_image(bytes: &[u8]) -> Res<RgbaImage> {
     image::load_from_memory(bytes).map(|i| i.to_rgba8()).map_err(|e| e.to_string())
+}
+
+/// The last part of a path, as shown to the user.
+pub fn name_of(path: &Path) -> String {
+    path.file_name().unwrap_or_default().to_string_lossy().into_owned()
 }
 
 /// A relative path inside the skin folder: no drive, UNC, root or `..`.
@@ -111,7 +126,7 @@ impl Skin {
         let fresh = !dir.exists();
         ctx(fs::create_dir_all(&dir), &dir)?;
         let skin = Skin { dir };
-        if let Err(e) = skin.add_standard(|path| template.includes(path)).and_then(|_| skin.write_ini(&default_ini(name))) {
+        if let Err(e) = skin.add_standard(|path| template.includes(path)).and_then(|_| skin.write_ini(&ini::default(name))) {
             // Half a skin would only block the name for the next try.
             if fresh {
                 let _ = fs::remove_dir_all(&skin.dir);
@@ -218,10 +233,10 @@ impl Skin {
                     if !name.starts_with('.') {
                         walk(&e.path(), &format!("{prefix}{name}/"), out);
                     }
-                } else if let Some((stem, ext)) = name.rsplit_once('.') {
-                    if ext.eq_ignore_ascii_case("png") {
-                        out.insert(format!("{prefix}{}", catalog::canonical(stem.trim_end_matches("@2x"))));
-                    }
+                } else if let Some((stem, ext)) = name.rsplit_once('.')
+                    && ext.eq_ignore_ascii_case("png")
+                {
+                    out.insert(format!("{prefix}{}", catalog::canonical(stem.trim_end_matches("@2x"))));
                 }
             }
         }
@@ -270,11 +285,11 @@ impl Skin {
     }
 
     pub(crate) fn meta(&self, stem: &str, ext: &str) -> PathBuf {
-        self.dir.join(".editor").join(format!("{stem}.{ext}"))
+        self.dir.join(DATA).join(format!("{stem}.{ext}"))
     }
 
     fn backup(&self, file: &str) -> PathBuf {
-        self.dir.join(".editor").join("backup").join(file)
+        self.dir.join(DATA).join("backup").join(file)
     }
 
     fn keep_original(&self, file: &str) -> Res<()> {
@@ -412,11 +427,11 @@ impl Skin {
             if had_x {
                 ctx(fs::rename(&x, &spare), &x)?;
             }
-            if y.is_file() {
-                if let Err(e) = fs::rename(&y, &x) {
-                    let _ = if had_x { fs::rename(&spare, &x) } else { Ok(()) };
-                    return Err(format!("{}: {e}", y.display()));
-                }
+            if y.is_file()
+                && let Err(e) = fs::rename(&y, &x)
+            {
+                let _ = if had_x { fs::rename(&spare, &x) } else { Ok(()) };
+                return Err(format!("{}: {e}", y.display()));
             }
             if had_x {
                 ctx(fs::rename(&spare, &y), &y)?;
@@ -471,7 +486,7 @@ impl Skin {
             .or_else(|| read(self.backup(&sd), 1.0))
             .or_else(|| current(&hd, 2.0))
             .or_else(|| current(&sd, 1.0))
-            .or_else(|| catalog::template_of(stem).and_then(|(bytes, factor)| Some((load_image(bytes).ok()?, factor as f32))))
+            .or_else(|| catalog::face_of(stem).and_then(|(bytes, factor)| Some((load_image(bytes).ok()?, factor as f32))))
     }
 
     /// Writes both sizes, keeping copies of whatever was there first.
@@ -612,79 +627,6 @@ impl Skin {
         let p = self.dir.join("skin.ini");
         ctx(fs::write(&p, text), &p)
     }
-}
-
-pub fn default_ini(name: &str) -> String {
-    format!("[General]\r\nName: {name}\r\nAuthor: \r\nVersion: latest\r\n\r\n[Colours]\r\nCombo1: 255,192,0\r\nCombo2: 0,202,0\r\nCombo3: 18,124,255\r\nCombo4: 242,24,57\r\n")
-}
-
-fn section_of(line: &str) -> Option<&str> {
-    // Skins often comment their headers: `[Fonts]    // Number files`.
-    line.split("//").next()?.trim().strip_prefix('[')?.strip_suffix(']')
-}
-
-fn value_of<'a>(line: &'a str, key: &str) -> Option<&'a str> {
-    let line = line.split("//").next()?;
-    let (k, v) = line.split_once(':')?;
-    k.trim().eq_ignore_ascii_case(key).then(|| v.trim())
-}
-
-/// How many `[Mania]` sections there are: a key may belong to any of them.
-pub fn mania_sections(text: &str) -> usize {
-    text.lines().filter_map(section_of).filter(|s| s.eq_ignore_ascii_case("Mania")).count()
-}
-
-/// The `[Mania]` section written for this key count (each count has its own), or nothing.
-pub fn mania_section(text: &str, keys: usize) -> String {
-    let mut sections: Vec<String> = Vec::new();
-    let mut mania = false;
-    for line in text.lines() {
-        if let Some(s) = section_of(line) {
-            mania = s.eq_ignore_ascii_case("Mania");
-            if mania {
-                sections.push(String::new());
-            }
-        }
-        if let (true, Some(section)) = (mania, sections.last_mut()) {
-            section.push_str(line);
-            section.push('\n');
-        }
-    }
-    sections.into_iter().find(|s| ini_get(s, "Mania", "Keys").and_then(|k| k.parse().ok()) == Some(keys)).unwrap_or_default()
-}
-
-pub fn ini_get<'a>(text: &'a str, section: &str, key: &str) -> Option<&'a str> {
-    let mut inside = false;
-    for line in text.lines() {
-        match section_of(line) {
-            Some(s) => inside = s.eq_ignore_ascii_case(section),
-            None if inside => {
-                if let Some(v) = value_of(line, key) {
-                    return Some(v);
-                }
-            }
-            None => {}
-        }
-    }
-    None
-}
-
-/// Replaces the key in the section, or adds it (and the section) when missing.
-pub fn ini_set(text: &str, section: &str, key: &str, value: &str) -> String {
-    let mut lines: Vec<String> = text.lines().map(String::from).collect();
-    let entry = format!("{key}: {value}");
-    let start = lines.iter().position(|l| section_of(l).is_some_and(|s| s.eq_ignore_ascii_case(section)));
-    match start {
-        Some(start) => {
-            let end = lines[start + 1..].iter().position(|l| section_of(l).is_some()).map_or(lines.len(), |i| start + 1 + i);
-            match (start + 1..end).find(|&i| value_of(&lines[i], key).is_some()) {
-                Some(i) => lines[i] = entry,
-                None => lines.insert(start + 1, entry),
-            }
-        }
-        None => lines.extend([String::new(), format!("[{section}]"), entry]),
-    }
-    lines.join("\r\n") + "\r\n"
 }
 
 #[cfg(test)]
@@ -837,20 +779,6 @@ mod tests {
     }
 
     #[test]
-    fn reads_commented_headers() {
-        let ini = "[General]    // Misc\r\nName: a\r\n[Fonts]// numbers\r\nScoreOverlap: 8   // px\r\n";
-        assert_eq!(ini_get(ini, "Fonts", "ScoreOverlap"), Some("8"));
-        assert_eq!(ini_set(ini, "Fonts", "ScoreOverlap", "9").matches("[Fonts]").count(), 1);
-    }
-
-    #[test]
-    fn finds_the_mania_section() {
-        let ini = "[General]\nName: a\n[Mania]\nKeys: 4\nHitPosition: 1\n[Mania]\nKeys: 7\nHitPosition: 2\n[Fonts]\n";
-        assert_eq!(ini_get(&mania_section(ini, 7), "Mania", "HitPosition"), Some("2"));
-        assert!(mania_section(ini, 5).is_empty());
-    }
-
-    #[test]
     fn edits_outside_and_reverts() {
         let root = std::env::temp_dir().join(format!("osu-skin-editor-outside-{}", std::process::id()));
         let skin = Skin::create(&root, "t", Template { full: false, modes: [false, false, false, true] }).unwrap();
@@ -955,7 +883,7 @@ mod tests {
         skin.revert("menu-background").unwrap();
         assert!(!skin.has("menu-background"));
         fs::write(root.join("skin.ini"), "\u{feff}[General]\r\nName: a\r\n").unwrap();
-        assert_eq!(ini_get(&skin.read_ini().unwrap(), "General", "Name"), Some("a"));
+        assert_eq!(ini::get(&skin.read_ini().unwrap(), "General", "Name"), Some("a"));
         fs::remove_dir_all(&root).unwrap();
     }
 
@@ -975,7 +903,7 @@ mod tests {
         assert!(skin.save("cursor", &RgbaImage::new(1, 1), Layer::fit(5000, 10, (1, 1))).is_err());
         fs::write(dir.join("skin.ini"), b"[Fonts] // \xef\xf0\r\nScorePrefix: fonts\\num\r\n").unwrap();
         assert!(skin.read_ini().is_err());
-        assert_eq!(ini_get(&skin.read_ini_loosely(), "Fonts", "ScorePrefix"), Some("fonts\\num"));
+        assert_eq!(ini::get(&skin.read_ini_loosely(), "Fonts", "ScorePrefix"), Some("fonts\\num"));
         fs::remove_dir_all(&dir).unwrap();
     }
 
@@ -991,11 +919,11 @@ mod tests {
     #[test]
     fn ini_edit() {
         let t = "[General]\nName: a // c\n[Colours]\nCombo1: 1,2,3\n";
-        assert_eq!(ini_get(t, "general", "name"), Some("a"));
-        let t = ini_set(t, "Colours", "Combo1", "4,5,6");
-        let t = ini_set(&t, "Fonts", "ScorePrefix", "x");
-        assert_eq!(ini_get(&t, "Colours", "Combo1"), Some("4,5,6"));
-        assert_eq!(ini_get(&t, "Fonts", "ScorePrefix"), Some("x"));
-        assert_eq!(ini_get(&t, "General", "Name"), Some("a"));
+        assert_eq!(ini::get(t, "general", "name"), Some("a"));
+        let t = ini::set(t, "Colours", "Combo1", "4,5,6");
+        let t = ini::set(&t, "Fonts", "ScorePrefix", "x");
+        assert_eq!(ini::get(&t, "Colours", "Combo1"), Some("4,5,6"));
+        assert_eq!(ini::get(&t, "Fonts", "ScorePrefix"), Some("x"));
+        assert_eq!(ini::get(&t, "General", "Name"), Some("a"));
     }
 }

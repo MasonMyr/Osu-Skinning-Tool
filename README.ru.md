@@ -3,7 +3,7 @@
 <p align="center">Бесплатная программа с открытым кодом для создания скинов osu! на Windows.<br>Нарисуйте. Посмотрите в движении. Поделитесь .osk.</p>
 <p align="center">
   <a href="https://github.com/MasonMyr/Osu-Skinning-Tool/releases/latest"><b>Скачать</b></a> ·
-  Версия 0.1.1 ·
+  Версия 0.1.2 ·
   <a href="CHANGELOG.md">Что нового</a> ·
   <a href="https://masonmyr.github.io/Osu-Skinning-Tool/">Сайт</a> ·
   <a href="README.md">English</a>
@@ -81,8 +81,8 @@ cargo test
 
 Сообщения об ошибках, идеи, переводы и pull request приветствуются. С чего начать:
 
-- **Что-то стоит не там в просмотре.** Приложите скриншот из игры рядом со скриншотом из OST. Сцены лежат в [`src/preview.rs`](src/preview.rs).
-- **Не хватает элемента.** Список строится из папок `src/templates` и [`src/catalog.rs`](src/catalog.rs).
+- **Что-то стоит не там в просмотре.** Приложите скриншот из игры рядом со скриншотом из OST. Сцены лежат в [`src/preview`](src/preview).
+- **Не хватает элемента.** Список строится из папок `assets/templates` и [`src/skin/catalog.rs`](src/skin/catalog.rs).
 - **Перевод.** Каждая строка лежит рядом с русской: `tr!("English", "Русский")`, см. [`src/lang.rs`](src/lang.rs).
 
 Перед pull request запустите `cargo test`.
@@ -91,6 +91,6 @@ cargo test
 
 Код — под [лицензией MIT](LICENSE).
 
-Картинки в `src/templates` под неё **не** попадают. Часть из них взята из [ppy/osu-resources](https://github.com/ppy/osu-resources), © ppy Pty Ltd, [CC BY-NC 4.0](https://creativecommons.org/licenses/by-nc/4.0/): использовать их коммерчески нельзя.
+Картинки в `assets/templates` под неё **не** попадают. Часть из них взята из [ppy/osu-resources](https://github.com/ppy/osu-resources), © ppy Pty Ltd, [CC BY-NC 4.0](https://creativecommons.org/licenses/by-nc/4.0/): использовать их коммерчески нельзя.
 
 OST — фанатский проект, не связан с osu! и ppy Pty Ltd и не одобрен ими.

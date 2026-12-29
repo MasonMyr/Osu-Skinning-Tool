@@ -1,5 +1,5 @@
 //! The skin check: what the game will not show the way you expect.
-use crate::{catalog, skin::{self, Skin}};
+use super::{catalog, Skin};
 
 pub struct Group {
     pub title: String,
@@ -15,7 +15,7 @@ pub fn check(skin: &Skin) -> Vec<Group> {
     let stems = skin.stems();
     for stem in &stems {
         let has = |f: String| skin.dir.join(&f).is_file().then(|| (dims(f.clone()), f));
-        let [sd, hd] = skin::files(stem).map(has);
+        let [sd, hd] = super::files(stem).map(has);
         for (result, file) in [&sd, &hd].into_iter().flatten() {
             if let Err(e) = result {
                 broken.push((stem.clone(), format!("{file}: {e}")));
@@ -70,7 +70,7 @@ mod tests {
         // Each mode alone and all together, in both sets.
         let modes = [[true, false, false, false], [false, true, false, false], [false, false, true, false], [false, false, false, true], [true; 4]];
         for (i, (full, modes)) in [true, false].into_iter().flat_map(|full| modes.map(|m| (full, m))).enumerate() {
-            let skin = Skin::create(&root, &i.to_string(), crate::catalog::Template { full, modes }).unwrap();
+            let skin = Skin::create(&root, &i.to_string(), catalog::Template { full, modes }).unwrap();
             let found: Vec<_> = check(&skin).into_iter().map(|g| (g.title, g.items)).collect();
             assert!(found.is_empty() && skin.missing_sizes().is_empty(), "full {full} {modes:?}: {found:?} {:?}", skin.missing_sizes());
         }

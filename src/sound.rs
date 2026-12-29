@@ -199,7 +199,7 @@ mod tests {
     #[test]
     fn replace_and_revert_sound() {
         let root = std::env::temp_dir().join(format!("osu-skin-editor-sound-{}", std::process::id()));
-        let skin = Skin::create(&root, "t", crate::catalog::Template::FULL).unwrap();
+        let skin = Skin::create(&root, "t", crate::skin::catalog::Template::FULL).unwrap();
         fs::write(skin.dir.join("combobreak.mp3"), "old").unwrap();
         skin.silence_sound("combobreak").unwrap();
         skin.silence_sound("combobreak").unwrap();

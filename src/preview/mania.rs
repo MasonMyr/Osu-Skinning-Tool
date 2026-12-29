@@ -20,7 +20,7 @@ struct Note {
 /// Every column gets notes, some of them long, and none overlap.
 fn pattern(keys: usize) -> Vec<Note> {
     // A step without a common divisor visits every column.
-    let divides = |step: usize| (2..=step).any(|d| step % d == 0 && keys % d == 0);
+    let divides = |step: usize| (2..=step).any(|d| step.is_multiple_of(d) && keys.is_multiple_of(d));
     let step = [3, 5, 7].into_iter().find(|s| *s < keys.max(4) && !divides(*s)).unwrap_or(1);
     let mut notes: Vec<Note> = Vec::new();
     for row in 0..ROWS {
@@ -41,13 +41,13 @@ fn pattern(keys: usize) -> Vec<Note> {
 /// `SpecialStyle` makes the outer column of an even stage special instead.
 pub(super) fn column_kind(column: usize, keys: usize, special: u8) -> &'static str {
     let edge = match special {
-        1 if keys % 2 == 0 && keys > 4 => Some(0),
-        2 if keys % 2 == 0 && keys > 4 => Some(keys - 1),
+        1 if keys.is_multiple_of(2) && keys > 4 => Some(0),
+        2 if keys.is_multiple_of(2) && keys > 4 => Some(keys - 1),
         _ => None,
     };
     if edge == Some(column) || keys % 2 == 1 && column == keys / 2 {
         "S"
-    } else if column.min(keys - 1 - column) % 2 == 0 {
+    } else if column.min(keys - 1 - column).is_multiple_of(2) {
         "1"
     } else {
         "2"
@@ -67,7 +67,7 @@ struct Config<'a> {
 
 impl Config<'_> {
     fn raw(&self, key: &str) -> Option<&str> {
-        ini_get(self.section, "Mania", key).filter(|v| !v.is_empty())
+        ini::get(self.section, "Mania", key).filter(|v| !v.is_empty())
     }
 
     fn number(&self, key: &str, default: f32) -> f32 {
@@ -115,7 +115,7 @@ struct Column {
 }
 
 pub(super) fn show(s: &mut Scene, keys: usize, t: f32, combo_font: &str, combo_overlap: f32) {
-    let section = mania_section(s.ini, keys);
+    let section = ini::mania_section(s.ini, keys);
     let c = Config { section: &section };
     let version = skin_version(s.ini);
     let white = Color32::WHITE;
@@ -251,7 +251,7 @@ pub(super) fn show(s: &mut Scene, keys: usize, t: f32, combo_font: &str, combo_o
                         body(s, &c, index, version, &named("L"), (col.x, col.w, top, bottom), start <= 0.0);
                     }
                     // The tail is the head turned upside down.
-                    s.piece(&tail, col.x, place(end) - tail_h, col.w, tail_h, Rect::from_min_max(pos2(0.0, 1.0), pos2(1.0, 0.0)), white);
+                    s.piece(&tail, (col.x, place(end) - tail_h, col.w, tail_h), Rect::from_min_max(pos2(0.0, 1.0), pos2(1.0, 0.0)), white);
                     s.put(&head, Align2::LEFT_BOTTOM, col.x, place(start), Some((col.w, head_h)), white);
                 }
             }
@@ -332,7 +332,7 @@ pub(super) fn show(s: &mut Scene, keys: usize, t: f32, combo_font: &str, combo_o
         let style = c.number(&format!("NoteBodyStyle{index}"), c.number("NoteBodyStyle", default)) as u8;
         let long = bottom - top;
         if style == 0 || tile < 8.0 {
-            s.piece(name, x, top, w, long, Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0)), Color32::WHITE);
+            s.piece(name, (x, top, w, long), theme::WHOLE, Color32::WHITE);
         } else {
             // Whole tiles above the screen are skipped: from the top by starting later, from the bottom by stopping.
             let (above, long) = if style == 1 { (((-top / tile).floor() - 1.0).max(0.0) * tile, long) } else { (0.0, bottom - top.max(-tile)) };
@@ -341,9 +341,9 @@ pub(super) fn show(s: &mut Scene, keys: usize, t: f32, combo_font: &str, combo_o
                 let part = (long - done).min(tile);
                 let share = part / tile;
                 if style == 1 {
-                    s.piece(name, x, top + done, w, part, Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, share)), Color32::WHITE);
+                    s.piece(name, (x, top + done, w, part), Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, share)), Color32::WHITE);
                 } else {
-                    s.piece(name, x, bottom - done - part, w, part, Rect::from_min_max(pos2(0.0, 1.0 - share), pos2(1.0, 1.0)), Color32::WHITE);
+                    s.piece(name, (x, bottom - done - part, w, part), Rect::from_min_max(pos2(0.0, 1.0 - share), pos2(1.0, 1.0)), Color32::WHITE);
                 }
                 done += part;
             }

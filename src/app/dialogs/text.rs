@@ -1,6 +1,5 @@
 //! Writing text onto an element: a small dialog with a live preview, baked into the picture.
-use super::{texture, App};
-use crate::{compose, skin, theme};
+use crate::{app::{texture, App, Base}, skin::{self, compose}, theme};
 use ab_glyph::{Font, FontVec, PxScale, ScaleFont};
 use egui::{vec2, RichText, TextureHandle};
 use image::{Rgba, RgbaImage};
@@ -38,17 +37,17 @@ pub fn read_font(path: &Path) -> Result<FontVec, String> {
 pub fn font_picker(ui: &mut egui::Ui, font: &mut PathBuf) -> bool {
     let mut changed = false;
     ui.horizontal(|ui| {
-        let shown = FONTS.iter().find(|f| *font == Path::new(f.1)).map_or_else(|| font.file_name().unwrap_or_default().to_string_lossy().into_owned(), |f| f.0.to_string());
+        let shown = FONTS.iter().find(|f| *font == Path::new(f.1)).map_or_else(|| skin::name_of(font), |f| f.0.to_string());
         egui::ComboBox::from_id_salt("font").selected_text(shown).show_ui(ui, |ui| {
             for (label, path) in FONTS {
                 changed |= ui.selectable_value(font, path.into(), label).changed();
             }
         });
-        if theme::ghost(ui, tr!("Font file…", "Файл шрифта…")).clicked() {
-            if let Some(path) = rfd::FileDialog::new().add_filter(tr!("Fonts", "Шрифты"), &["ttf", "otf"]).pick_file() {
-                *font = path;
-                changed = true;
-            }
+        if theme::ghost(ui, tr!("Font file…", "Файл шрифта…")).clicked()
+            && let Some(path) = rfd::FileDialog::new().add_filter(tr!("Fonts", "Шрифты"), &["ttf", "otf"]).pick_file()
+        {
+            *font = path;
+            changed = true;
         }
     });
     changed
@@ -127,7 +126,7 @@ pub fn render(font: &FontVec, text: &str, px: f32, colour: [u8; 3], outline: f32
 }
 
 impl App {
-    pub(super) fn open_text(&mut self) {
+    pub(in crate::app) fn open_text(&mut self) {
         self.text = Some(TextDialog { text: String::new(), font: FONTS[0].1.into(), size: 32.0, colour: [255; 3], outline: 2.0, outline_colour: [0; 3], x: 0.0, y: 0.0, over: true, preview: None });
     }
 
@@ -145,8 +144,8 @@ impl App {
         }
     }
 
-    pub(super) fn text_dialog(&mut self, ctx: &egui::Context) {
-        let Some(super::Base { name, size, .. }) = self.base.clone() else {
+    pub(in crate::app) fn text_dialog(&mut self, ctx: &egui::Context) {
+        let Some(Base { name, size, .. }) = self.base.clone() else {
             self.text = None;
             return;
         };
@@ -178,12 +177,8 @@ impl App {
             ui.painter().rect_filled(area, 8.0, theme::GRAPHITE);
             match &d.preview {
                 Some(Ok((_, tex))) => {
-                    let [w, h] = tex.resolution();
-                    let full = vec2(w as f32, h as f32);
-                    let shown = full * ((area.width() - 16.0) / full.x).min((area.height() - 16.0) / full.y).min(4.0);
-                    let rect = egui::Rect::from_center_size(area.center(), shown);
+                    let rect = theme::picture(ui.painter(), area.shrink(8.0), tex, 4.0, egui::Color32::WHITE);
                     ui.painter().rect_stroke(rect, 0.0, (1.0, theme::SLATE), egui::StrokeKind::Outside);
-                    ui.painter().image(tex.id(), rect, egui::Rect::from_min_max(egui::pos2(0.0, 0.0), egui::pos2(1.0, 1.0)), egui::Color32::WHITE);
                 }
                 Some(Err(e)) => {
                     ui.colored_label(theme::GOLD, e);

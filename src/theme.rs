@@ -1,5 +1,5 @@
 //! Look and motion: flat dark surfaces, one accent (the osu! pink), no shadows.
-use egui::{epaint::text::{FontData, FontDefinitions}, vec2, Color32, CornerRadius, FontFamily, FontId, Response, Sense, Stroke, StrokeKind, TextStyle, Ui};
+use egui::{epaint::text::{FontData, FontDefinitions}, vec2, Color32, CornerRadius, FontFamily, FontId, Pos2, Rect, Response, RichText, Sense, Stroke, StrokeKind, TextStyle, TextureHandle, Ui, Vec2};
 
 pub const VOID: Color32 = Color32::from_rgb(0x0d, 0x0e, 0x11);
 pub const OBSIDIAN: Color32 = Color32::from_rgb(0x14, 0x15, 0x1a);
@@ -13,10 +13,14 @@ pub const PINK: Color32 = Color32::from_rgb(0xff, 0x66, 0xaa);
 pub const PINK_HOVER: Color32 = Color32::from_rgb(0xff, 0x85, 0xbb);
 pub const CYAN: Color32 = Color32::from_rgb(0x06, 0xb6, 0xd4);
 pub const GOLD: Color32 = Color32::from_rgb(0xfa, 0xcc, 0x15);
+pub const RED: Color32 = Color32::from_rgb(0xef, 0x44, 0x44);
 pub const MINT: Color32 = Color32::from_rgb(0x34, 0xd3, 0x99);
 
 pub const FAST: f32 = 0.12;
 pub const SLOW: f32 = 0.28;
+
+/// Texture coordinates of a whole picture.
+pub const WHOLE: Rect = Rect { min: Pos2::ZERO, max: Pos2 { x: 1.0, y: 1.0 } };
 
 pub fn bold() -> FontFamily {
     FontFamily::Name("bold".into())
@@ -89,6 +93,46 @@ pub fn card() -> egui::Frame {
     egui::Frame::new().fill(OBSIDIAN).stroke(Stroke::new(1.0, IRON)).corner_radius(8).inner_margin(16)
 }
 
+/// A titled card as wide as its column.
+pub fn section<R>(ui: &mut Ui, title: &str, content: impl FnOnce(&mut Ui) -> R) -> R {
+    card()
+        .show(ui, |ui| {
+            ui.set_width(ui.available_width());
+            ui.label(RichText::new(title).family(bold()));
+            content(ui)
+        })
+        .inner
+}
+
+/// A one-line text field.
+pub fn field<'a>(text: &'a mut String, hint: &str) -> egui::TextEdit<'a> {
+    egui::TextEdit::singleline(text).hint_text(hint.to_string()).margin(egui::Margin::symmetric(12, 8))
+}
+
+/// A slider for a share: 1.0 is shown, and typed, as 100%.
+pub fn percent(value: &mut f32, range: std::ops::RangeInclusive<f32>) -> egui::Slider<'_> {
+    egui::Slider::new(value, range).custom_formatter(|v, _| format!("{:.0}%", v * 100.0)).custom_parser(|text| {
+        let number = text.trim().trim_end_matches('%').trim_end().replace(',', ".");
+        number.parse::<f64>().ok().map(|v| v / 100.0)
+    })
+}
+
+/// A picture centred in `rect`, as large as fits but at most `limit` times its size.
+pub fn picture(p: &egui::Painter, rect: Rect, texture: &TextureHandle, limit: f32, tint: Color32) -> Rect {
+    let [w, h] = texture.resolution();
+    let full = vec2(w.max(1) as f32, h.max(1) as f32);
+    let shown = Rect::from_center_size(rect.center(), full * (rect.width() / full.x).min(rect.height() / full.y).min(limit));
+    p.image(texture.id(), shown, WHOLE, tint);
+    shown
+}
+
+/// A small triangle that turns from "closed" (0) to "open" (1).
+pub fn arrow(p: &egui::Painter, c: Pos2, open: f32, color: Color32) {
+    let rot = egui::emath::Rot2::from_angle(open * std::f32::consts::FRAC_PI_2);
+    let points = [vec2(-2.0, -4.5), vec2(3.0, 0.0), vec2(-2.0, 4.5)].map(|v: Vec2| c + rot * v);
+    p.add(egui::Shape::line(points.to_vec(), Stroke::new(1.6, color)));
+}
+
 fn pill(ui: &mut Ui, text: &str, idle: Color32, hover: Color32, line: Color32, color: Color32) -> Response {
     let font = FontId::new(14.0, bold());
     // Dark text on a faded fill would be unreadable.
@@ -156,7 +200,7 @@ pub fn tabs(ui: &mut Ui, id: &str, labels: &[&str], selected: &mut usize) {
             let x = ui.ctx().animate_value_with_time(id.with("x"), r.left() + 14.0 - origin.x, SLOW);
             let w = ui.ctx().animate_value_with_time(id.with("w"), r.width() - 28.0, SLOW);
             let y = ui.ctx().animate_value_with_time(id.with("y"), r.bottom() - 2.0 - origin.y, SLOW);
-            ui.painter().rect_filled(egui::Rect::from_min_size(origin + vec2(x, y), vec2(w, 2.0)), 1.0, PINK);
+            ui.painter().rect_filled(Rect::from_min_size(origin + vec2(x, y), vec2(w, 2.0)), 1.0, PINK);
         }
     });
 }

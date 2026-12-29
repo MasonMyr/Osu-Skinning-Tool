@@ -1,12 +1,12 @@
 //! Frames of an animated element: play, pick, add, remove.
-use super::{App, Tab};
-use crate::{catalog, preview, skin, theme};
-use egui::{pos2, vec2, Color32, Rect, RichText, Sense, Stroke, StrokeKind, TextureHandle};
+use crate::{app::{pick_images, App, Tab}, preview, skin::{self, catalog}, theme};
+use egui::{vec2, Color32, Rect, RichText, Sense, Stroke, StrokeKind};
 use std::path::{Path, PathBuf};
 
 enum Do {
     Add,
     Duplicate,
+    Remove,
     RemoveLast,
     RemoveAll,
     Restore(String),
@@ -29,15 +29,9 @@ fn one_size(files: &mut Vec<PathBuf>) {
     files.dedup_by_key(|f| plain(f));
 }
 
-fn draw(ui: &egui::Ui, rect: Rect, tex: &TextureHandle) {
-    let [w, h] = tex.resolution();
-    let size = vec2(w as f32, h as f32) * ((rect.width() - 8.0) / w.max(h).max(1) as f32);
-    ui.painter().image(tex.id(), Rect::from_center_size(rect.center(), size), Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0)), Color32::WHITE);
-}
-
 impl App {
     /// Shown above the canvas for elements the game can animate.
-    pub(super) fn frame_strip(&mut self, ui: &mut egui::Ui, name: &str, size: (u32, u32)) {
+    pub(in crate::app) fn frame_strip(&mut self, ui: &mut egui::Ui, name: &str, size: (u32, u32)) {
         let Some((base, sep)) = catalog::animation_of(name) else { return };
         let Some(skin) = &self.skin else { return };
         let frames = skin.animation(base, sep);
@@ -59,7 +53,7 @@ impl App {
             if !frames.is_empty() {
                 let now = (self.now * fps) as usize % frames.len();
                 if let Some(tex) = self.thumb(ui.ctx(), &frames[now]) {
-                    draw(ui, rect, &tex);
+                    theme::picture(ui.painter(), rect.shrink(4.0), &tex, f32::MAX, Color32::WHITE);
                 }
                 ui.ctx().request_repaint_after(std::time::Duration::from_secs_f64(1.0 / fps.min(60.0)));
             }
@@ -75,7 +69,7 @@ impl App {
                     let line = if selected { theme::PINK } else if resp.hovered() { theme::SLATE } else { theme::IRON };
                     ui.painter().rect(rect, 8.0, theme::VOID, Stroke::new(1.0, line), StrokeKind::Inside);
                     if let Some(tex) = self.thumb(ui.ctx(), &frame) {
-                        draw(ui, Rect::from_min_size(rect.min + vec2(8.0, 4.0), vec2(40.0, 40.0)), &tex);
+                        theme::picture(ui.painter(), Rect::from_min_size(rect.min + vec2(12.0, 8.0), vec2(32.0, 32.0)), &tex, f32::MAX, Color32::WHITE);
                     }
                     ui.painter().text(rect.center_bottom() - vec2(0.0, 10.0), egui::Align2::CENTER_CENTER, &label, egui::FontId::monospace(11.0), theme::ASH);
                     resp.widget_info(|| egui::WidgetInfo::selected(egui::Role::Button, true, selected, &frame));
@@ -93,12 +87,20 @@ impl App {
                 if i + 1 < frames.len() && theme::ghost(ui, tr!("Later →", "Позже →")).clicked() {
                     action = Some(Do::Move(frames[i + 1].clone()));
                 }
+                if frames.len() > 1 {
+                    ui.separator();
+                }
             }
             if theme::ghost(ui, tr!("Add frames…", "Добавить кадры…")).on_hover_text(tr!("Pick several files at once, they are added in number order", "Можно выбрать сразу несколько файлов, они добавятся по порядку номеров")).clicked() {
                 action = Some(Do::Add);
             }
             if theme::ghost(ui, tr!("Duplicate as frame", "Копия в новый кадр")).on_hover_text(tr!("The saved picture shown now becomes one more frame", "Сохранённая картинка, открытая сейчас, станет ещё одним кадром")).clicked() {
                 action = Some(Do::Duplicate);
+            }
+        });
+        ui.horizontal_wrapped(|ui| {
+            if frames.iter().any(|f| f == name) && theme::ghost(ui, tr!("Remove this", "Убрать этот")).on_hover_text(tr!("Remove the selected frame, the later ones move up. Undo with Ctrl+Z", "Убрать выбранный кадр, следующие сдвинутся на его место. Отмена: Ctrl+Z")).clicked() {
+                action = Some(Do::Remove);
             }
             if !frames.is_empty() && theme::ghost(ui, tr!("Remove last", "Убрать последний")).clicked() {
                 action = Some(Do::RemoveLast);
@@ -117,7 +119,7 @@ impl App {
         let base = base.to_string();
         match action {
             Some(Do::Add) => {
-                if let Some(mut files) = rfd::FileDialog::new().add_filter(tr!("Images", "Изображения"), &["png", "jpg", "jpeg", "bmp", "webp", "gif"]).pick_files() {
+                if let Some(mut files) = pick_images().pick_files() {
                     one_size(&mut files);
                     self.add_frames(&base, sep, size, &files);
                 }
@@ -128,6 +130,14 @@ impl App {
                     Some(img) => self.append(&base, sep, size, &[img]),
                     None => self.say(Err(tr!("This element has no image yet", "У этого элемента ещё нет картинки").into())),
                 }
+            }
+            Some(Do::Remove) => {
+                let result = self.take_out(name, |skin| skin.delete(name));
+                // The next frame has this number now; after the last one, step back.
+                if result.is_ok() && !self.present(name) {
+                    self.selected = Some(if frames.len() > 1 { frames[frames.len() - 2].clone() } else { base });
+                }
+                self.say(result.map(|()| trf!("Frame removed: {name}. Undo with Ctrl+Z", "Кадр убран: {name}. Отмена: Ctrl+Z")));
             }
             Some(Do::RemoveLast) => self.remove_frames(&base, &frames[frames.len() - 1..]),
             Some(Do::RemoveAll) => self.remove_frames(&base, &frames),
