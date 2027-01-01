@@ -13,9 +13,9 @@ fn err(e: impl std::fmt::Display) -> String {
 
 /// Extracts into a new folder under `skins`, never into an existing one.
 pub fn import(osk: &Path, skins: &Path) -> Result<PathBuf, String> {
-    let mut zip = ZipArchive::new(fs::File::open(osk).map_err(err)?).map_err(|e| trf!("Not an .osk/zip: {e}", "Это не .osk/zip: {e}"))?;
+    let mut zip = ZipArchive::new(fs::File::open(osk).map_err(err)?).map_err(|e| trf!("Not an .osk/zip: {e}", e = e))?;
     if zip.len() > MAX_FILES {
-        return Err(tr!("The archive has too many files", "В архиве слишком много файлов").into());
+        return Err(tr!("The archive has too many files").into());
     }
     let mut entries = Vec::new();
     for i in 0..zip.len() {
@@ -32,7 +32,7 @@ pub fn import(osk: &Path, skins: &Path) -> Result<PathBuf, String> {
     let top = entries.first().and_then(|e| e.1.components().next()).map(|c| PathBuf::from(c.as_os_str()));
     let top = top.filter(|t| entries.iter().all(|e| e.1.starts_with(t) && e.1 != *t));
     if entries.is_empty() {
-        return Err(tr!("The archive has no skin files", "В архиве нет файлов скина").into());
+        return Err(tr!("The archive has no skin files").into());
     }
     let name = osk.file_stem().and_then(|s| s.to_str()).map(|s| s.trim().trim_end_matches('.')).filter(|s| !s.is_empty()).unwrap_or("skin");
     fs::create_dir_all(skins).map_err(err)?;
@@ -47,7 +47,7 @@ pub fn import(osk: &Path, skins: &Path) -> Result<PathBuf, String> {
             // Counted while copying: the sizes declared in the archive can lie.
             total += io::copy(&mut zip.by_index(*i).map_err(err)?.take(MAX_TOTAL - total + 1), &mut out).map_err(err)?;
             if total > MAX_TOTAL {
-                return Err(tr!("The archive is too large", "Архив слишком большой").into());
+                return Err(tr!("The archive is too large").into());
             }
         }
         Ok(())

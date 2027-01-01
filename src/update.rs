@@ -17,7 +17,7 @@ fn numbers(version: &str) -> Option<[u32; 3]> {
 fn newer(json: &[u8], current: &str) -> Answer {
     let release: serde_json::Value = serde_json::from_slice(json).map_err(|e| e.to_string())?;
     let tag = release["tag_name"].as_str().unwrap_or_default();
-    let found = numbers(tag).ok_or_else(|| tr!("GitHub gave no version", "GitHub не назвал версию").to_string())?;
+    let found = numbers(tag).ok_or_else(|| tr!("GitHub gave no version").to_string())?;
     Ok((Some(found) > numbers(current)).then(|| tag.trim_start_matches('v').to_string()))
 }
 

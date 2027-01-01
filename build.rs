@@ -14,7 +14,18 @@ fn walk(dir: &Path, root: &Path, out: &mut String) {
     }
 }
 
+/// Embeds every `locales/*.json`: adding a file adds a language.
+fn locales(root: &Path) -> String {
+    println!("cargo:rerun-if-changed={}", root.display());
+    let mut files: Vec<_> = fs::read_dir(root).unwrap().map(|e| e.unwrap().path()).filter(|p| p.extension().is_some_and(|e| e == "json")).collect();
+    files.sort();
+    let entry = |p: &std::path::PathBuf| format!("({:?}, include_str!({:?})),\n", p.file_stem().unwrap().to_str().unwrap(), p.to_str().unwrap());
+    format!("pub static LOCALES: &[(&str, &str)] = &[\n{}];\n", files.iter().map(entry).collect::<String>())
+}
+
 fn main() {
+    let manifest = env::var("CARGO_MANIFEST_DIR").unwrap();
+    fs::write(Path::new(&env::var("OUT_DIR").unwrap()).join("locales.rs"), locales(&Path::new(&manifest).join("locales"))).unwrap();
     // The icon Explorer and the taskbar show for the .exe.
     println!("cargo:rerun-if-changed=assets/icon.ico");
     if env::var_os("CARGO_CFG_WINDOWS").is_some() {

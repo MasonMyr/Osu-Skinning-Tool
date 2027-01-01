@@ -60,7 +60,7 @@ impl Skin {
     pub fn replace_sound(&self, name: &str, from: &Path) -> Result<(), String> {
         let ext = from.extension().and_then(|e| e.to_str()).unwrap_or("").to_lowercase();
         if !EXTENSIONS.contains(&ext.as_str()) {
-            return Err(tr!("A wav, mp3 or ogg file is required", "Нужен файл wav, mp3 или ogg").into());
+            return Err(tr!("A wav, mp3 or ogg file is required").into());
         }
         let bytes = fs::read(from).map_err(|e| format!("{}: {e}", from.display()))?;
         self.write_sound(name, &ext, &bytes)
@@ -82,7 +82,7 @@ impl Skin {
 fn decoder(path: &Path) -> Result<rodio::Decoder<Cursor<Vec<u8>>>, String> {
     let bytes = fs::read(path).map_err(|e| e.to_string())?;
     let len = bytes.len() as u64;
-    rodio::Decoder::builder().with_data(Cursor::new(bytes)).with_byte_len(len).with_seekable(true).build().map_err(|e| trf!("Could not read the sound: {e}", "Не удалось прочитать звук: {e}"))
+    rodio::Decoder::builder().with_data(Cursor::new(bytes)).with_byte_len(len).with_seekable(true).build().map_err(|e| trf!("Could not read the sound: {e}", e = e))
 }
 
 /// Nothing to hear: an empty file, no samples or only zeroes. Skins mute sounds in all these ways.
@@ -155,7 +155,7 @@ impl Player {
             }
         };
         if self.output.is_none() {
-            let mut sink = rodio::DeviceSinkBuilder::open_default_sink().map_err(|e| trf!("No audio device: {e}", "Нет аудиоустройства: {e}"))?;
+            let mut sink = rodio::DeviceSinkBuilder::open_default_sink().map_err(|e| trf!("No audio device: {e}", e = e))?;
             sink.log_on_drop(false);
             let player = rodio::Player::connect_new(sink.mixer());
             self.output = Some((sink, player));

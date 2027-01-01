@@ -56,7 +56,7 @@ fn ink(font: &FontVec, chars: &str) -> (f32, f32) {
 fn draw(font: &FontVec, chars: &str, height: f32, style: &Style) -> Result<Vec<RgbaImage>, String> {
     let (top, bottom) = ink(font, DIGITS);
     if bottom <= top {
-        return Err(tr!("The font has no digits", "В шрифте нет цифр").into());
+        return Err(tr!("The font has no digits").into());
     }
     let outline = style.outline * 2.0;
     let tall = (height * 2.0).round().max(4.0);
@@ -125,13 +125,13 @@ impl App {
             Set { label: label.into(), prefix, signs, overlap, height, on }
         };
         let chosen = self.selected.as_deref().and_then(|s| s.rsplit_once('-')).map(|s| s.0.to_string());
-        let mut sets = vec![set(tr!("Numbers on circles", "Номера на кругах"), circle, false, overlap("HitCircleOverlap"), true)];
+        let mut sets = vec![set(tr!("Numbers on circles"), circle, false, overlap("HitCircleOverlap"), true)];
         let shared = combo == score;
-        sets.push(set(if shared { tr!("Score and combo", "Счёт и комбо") } else { tr!("Score", "Счёт") }, score, true, overlap("ScoreOverlap"), true));
+        sets.push(set(if shared { tr!("Score and combo") } else { tr!("Score") }, score, true, overlap("ScoreOverlap"), true));
         if !shared {
-            sets.push(set(tr!("Combo", "Комбо"), combo, true, overlap("ComboOverlap"), true));
+            sets.push(set(tr!("Combo"), combo, true, overlap("ComboOverlap"), true));
         }
-        sets.push(set(tr!("Leaderboard", "Таблица рекордов"), "scoreentry".into(), true, None, false));
+        sets.push(set(tr!("Leaderboard"), "scoreentry".into(), true, None, false));
         // Opened from one set: start with just that one.
         if chosen.as_ref().is_some_and(|c| sets.iter().any(|s| s.prefix == *c)) {
             sets.iter_mut().for_each(|s| s.on = Some(&s.prefix) == chosen.as_ref());
@@ -158,7 +158,7 @@ impl App {
         let (mut create, mut cancel, mut changed) = (false, false, false);
         let modal = egui::Modal::new(egui::Id::unique("digits")).frame(theme::card()).show(ctx, |ui| {
             ui.set_width(520.0);
-            ui.label(RichText::new(tr!("Digits from a font", "Цифры из шрифта")).heading());
+            ui.label(RichText::new(tr!("Digits from a font")).heading());
             let (area, _) = ui.allocate_exact_size(vec2(520.0, 104.0), egui::Sense::hover());
             ui.painter().rect_filled(area, 8.0, theme::GRAPHITE);
             match &d.preview {
@@ -172,21 +172,21 @@ impl App {
             }
             changed |= font_picker(ui, &mut d.font);
             egui::Grid::new("digit-options").num_columns(2).spacing(vec2(16.0, 8.0)).show(ui, |ui| {
-                ui.label(tr!("Colour", "Цвет"));
+                ui.label(tr!("Colour"));
                 changed |= ui.color_edit_button_srgb(&mut d.style.colour).changed();
                 ui.end_row();
-                ui.label(tr!("Outline", "Обводка"));
+                ui.label(tr!("Outline"));
                 ui.horizontal(|ui| {
                     changed |= ui.add(egui::Slider::new(&mut d.style.outline, 0.0..=8.0).max_decimals(1)).changed();
                     changed |= ui.color_edit_button_srgb(&mut d.style.outline_colour).changed();
                 });
                 ui.end_row();
-                ui.label(tr!("Size", "Размер"));
-                changed |= ui.add(theme::percent(&mut d.size, 0.5..=2.0)).on_hover_text(tr!("100% keeps the height of the digits the skin has now", "100% сохраняет высоту цифр, которые сейчас в скине")).changed();
+                ui.label(tr!("Size"));
+                changed |= ui.add(theme::percent(&mut d.size, 0.5..=2.0)).on_hover_text(tr!("100% keeps the height of the digits the skin has now")).changed();
                 ui.end_row();
             });
-            changed |= ui.checkbox(&mut d.style.same_width, tr!("Equal width, so the score does not jitter", "Одинаковая ширина, чтобы счёт не дрожал")).changed();
-            ui.label(RichText::new(tr!("What to draw", "Что нарисовать")).family(theme::bold()));
+            changed |= ui.checkbox(&mut d.style.same_width, tr!("Equal width, so the score does not jitter")).changed();
+            ui.label(RichText::new(tr!("What to draw")).family(theme::bold()));
             for set in &mut d.sets {
                 ui.horizontal(|ui| {
                     ui.checkbox(&mut set.on, &set.label);
@@ -195,13 +195,13 @@ impl App {
             }
             let pulled = self.ini.is_ok() && d.sets.iter().any(|s| s.on && s.overlap.is_some_and(|o| o.1 > 0.0));
             if pulled {
-                ui.checkbox(&mut d.reset_overlap, tr!("Set the digit overlap in skin.ini to 0", "Обнулить наложение цифр в skin.ini")).on_hover_text(tr!("It was tuned for the old digits and would push the new ones into each other", "Оно подобрано под старые цифры, новые налезут друг на друга"));
+                ui.checkbox(&mut d.reset_overlap, tr!("Set the digit overlap in skin.ini to 0")).on_hover_text(tr!("It was tuned for the old digits and would push the new ones into each other"));
             }
             ui.horizontal(|ui| {
                 let ready = matches!(d.preview, Some(Ok(_))) && d.sets.iter().any(|s| s.on);
                 let count = d.sets.iter().filter(|s| s.on).map(|s| files_of(s).len()).sum::<usize>();
-                create = ui.add_enabled_ui(ready, |ui| theme::primary(ui, &trf!("Create · {count}", "Создать · {count}"))).inner.clicked();
-                cancel = theme::ghost(ui, tr!("Cancel", "Отмена")).clicked();
+                create = ui.add_enabled_ui(ready, |ui| theme::primary(ui, &trf!("Create · {count}", count = count))).inner.clicked();
+                cancel = theme::ghost(ui, tr!("Cancel")).clicked();
             });
         });
         if changed {
@@ -223,7 +223,7 @@ impl App {
         let sets: Vec<&Set> = d.sets.iter().filter(|s| s.on).collect();
         let stems: BTreeSet<String> = sets.iter().flat_map(|s| files_of(s)).map(|f| f.1).collect();
         let made = self.on_disk("", stems, |skin| write(skin, &font, &sets, d.size, &d.style))?;
-        let mut message = trf!("Digits drawn: {made}. Undo with Ctrl+Z", "Нарисовано цифр и знаков: {made}. Отмена: Ctrl+Z");
+        let mut message = trf!("Digits drawn: {made}. Undo with Ctrl+Z", made = made);
         if let (true, Ok(ini)) = (d.reset_overlap, &mut self.ini) {
             let keys: Vec<&'static str> = sets.iter().filter_map(|s| s.overlap).filter(|o| o.1 > 0.0).map(|o| o.0).collect();
             let old: Vec<(&'static str, String)> = keys.iter().map(|k| (*k, ini::get(ini, "Fonts", k).unwrap_or("0").to_string())).collect();
@@ -236,7 +236,7 @@ impl App {
             }
             if !keys.is_empty() {
                 self.ini_dirty = true;
-                message += tr!(". skin.ini changed: press Save all", ". skin.ini изменён: нажмите «Сохранить всё»");
+                message += tr!(". skin.ini changed: press Save all");
             }
         }
         Ok(message)

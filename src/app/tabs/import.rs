@@ -20,27 +20,27 @@ impl App {
         let source = Skin { dir: self.source.as_ref().unwrap().dir.clone() };
         let (mut change, mut apply, mut sounds) = (false, false, false);
         ui.horizontal_wrapped(|ui| {
-            ui.label(RichText::new(trf!("From skin “{}”", "Из скина «{}»", skin::name_of(&source.dir))).heading());
-            change = theme::ghost(ui, tr!("Another skin", "Другой скин")).clicked();
-            sounds = theme::ghost(ui, tr!("Copy all sounds", "Перенести все звуки")).clicked();
+            ui.label(RichText::new(trf!("From skin “{skin}”", skin = skin::name_of(&source.dir))).heading());
+            change = theme::ghost(ui, tr!("Another skin")).clicked();
+            sounds = theme::ghost(ui, tr!("Copy all sounds")).clicked();
             let picked = self.picked.len();
-            apply = ui.add_enabled_ui(picked > 0, |ui| theme::primary(ui, &trf!("Copy selected · {picked}", "Перенести выбранные · {picked}"))).inner.clicked();
+            apply = ui.add_enabled_ui(picked > 0, |ui| theme::primary(ui, &trf!("Copy selected · {picked}", picked = picked))).inner.clicked();
         });
         ui.horizontal_wrapped(|ui| {
-            theme::tabs(ui, "import-modes", &[tr!("all", "все"), "osu!", "taiko", "catch", "mania", tr!("menu", "меню")], &mut self.import_mode);
-            ui.add(theme::field(&mut self.import_filter, tr!("search", "поиск")).desired_width(220.0));
+            theme::tabs(ui, "import-modes", &[tr!("all"), "osu!", "taiko", "catch", "mania", tr!("menu")], &mut self.import_mode);
+            ui.add(theme::field(&mut self.import_filter, tr!("search")).desired_width(220.0));
         });
         let filter = self.import_filter.to_lowercase();
         let units = std::mem::take(&mut self.source_units);
         let shown: Vec<&String> = units.iter().filter(|(s, mode)| s.to_lowercase().contains(&filter) && (self.import_mode == 0 || MODES[self.import_mode - 1] == *mode)).map(|u| &u.0).collect();
         ui.horizontal(|ui| {
-            if theme::ghost(ui, tr!("Select all shown", "Выбрать все показанные")).clicked() {
+            if theme::ghost(ui, tr!("Select all shown")).clicked() {
                 self.picked.extend(shown.iter().map(|s| s.to_string()));
             }
-            if !self.picked.is_empty() && theme::ghost(ui, tr!("Clear selection", "Снять выбор")).clicked() {
+            if !self.picked.is_empty() && theme::ghost(ui, tr!("Clear selection")).clicked() {
                 self.picked.clear();
             }
-            ui.colored_label(theme::FOG, tr!("A dot means you already have this element and it will be replaced.", "Точка — такой элемент у вас уже есть и будет заменён."));
+            ui.colored_label(theme::FOG, tr!("A dot means you already have this element and it will be replaced."));
         });
         egui::ScrollArea::vertical().auto_shrink(false).show(ui, |ui| {
             let columns = ((ui.available_width() / 132.0) as usize).max(1);
@@ -83,12 +83,12 @@ impl App {
             let picked = std::mem::take(&mut self.picked);
             let stems = picked.iter().flat_map(|name| self.family(name).into_iter().chain(source.frames(name))).collect();
             let result = self.on_disk("", stems, |skin| picked.iter().try_for_each(|name| skin.import_element(&source, name)));
-            self.say(result.map(|()| trf!("Elements copied: {}. Undo with Ctrl+Z", "Перенесено элементов: {}. Отмена: Ctrl+Z", picked.len())));
+            self.say(result.map(|()| trf!("Elements copied: {count}. Undo with Ctrl+Z", count = picked.len())));
         }
         if sounds {
             let names = source.sounds();
             let result = self.on_sounds(&names, |skin| names.iter().try_for_each(|name| source.sound(name).map_or(Ok(()), |p| skin.replace_sound(name, &p))));
-            self.say(result.map(|()| tr!("Sounds copied. Undo with Ctrl+Z", "Звуки перенесены. Отмена: Ctrl+Z").to_string()));
+            self.say(result.map(|()| tr!("Sounds copied. Undo with Ctrl+Z").to_string()));
         }
     }
 
@@ -108,13 +108,13 @@ impl App {
     }
 
     fn choose_source(&mut self, ui: &mut egui::Ui, current: &Path) {
-        ui.label(RichText::new(tr!("Where to take elements from", "Откуда взять элементы")).heading());
+        ui.label(RichText::new(tr!("Where to take elements from")).heading());
         let mut source = None;
         ui.horizontal(|ui| {
-            if theme::ghost(ui, tr!("Open folder…", "Открыть папку…")).clicked() {
+            if theme::ghost(ui, tr!("Open folder…")).clicked() {
                 source = rfd::FileDialog::new().set_directory(&self.skins_dir).pick_folder();
             }
-            if theme::ghost(ui, tr!("From an .osk file…", "Из файла .osk…")).on_hover_text(tr!("The file is unpacked into the Skins folder", "Файл распакуется в папку Skins")).clicked()
+            if theme::ghost(ui, tr!("From an .osk file…")).on_hover_text(tr!("The file is unpacked into the Skins folder")).clicked()
                 && let Some(osk) = self.pick_osk()
             {
                 match archive::import(&osk, &self.skins_dir) {
@@ -135,7 +135,7 @@ impl App {
         });
         if let Some(dir) = source {
             if dir == current {
-                return self.say(Err(tr!("That is the skin already open", "Это уже открытый скин").into()));
+                return self.say(Err(tr!("That is the skin already open").into()));
             }
             self.source = Skin::open(dir).ok();
             self.source_units = self.source.as_ref().map(|s| self.units(s)).unwrap_or_default();

@@ -8,15 +8,15 @@ impl App {
         let (groups, missing) = self.report.get_or_insert_with(|| (report::check(skin), skin.missing_sizes().len()));
         let (mut again, mut open, mut make) = (false, None, false);
         ui.horizontal(|ui| {
-            ui.label(RichText::new(tr!("Skin check", "Проверка скина")).heading());
-            again = theme::ghost(ui, tr!("Check again", "Проверить заново")).clicked();
+            ui.label(RichText::new(tr!("Skin check")).heading());
+            again = theme::ghost(ui, tr!("Check again")).clicked();
         });
         if *missing > 0 {
-            make = theme::primary(ui, &trf!("Create missing sizes · {}", "Создать недостающие размеры · {}", missing)).clicked();
-            ui.colored_label(theme::FOG, tr!("@2x from normal files and normal files from @2x. Enlarging keeps edges clean but cannot add detail, so draw important elements at @2x size.", "@2x из обычных файлов и обычные из @2x. При увеличении края остаются чистыми, но новых деталей не появится, поэтому важные элементы лучше рисовать сразу в размере @2x."));
+            make = theme::primary(ui, &trf!("Create missing sizes · {count}", count = missing)).clicked();
+            ui.colored_label(theme::FOG, tr!("@2x from normal files and normal files from @2x. Enlarging keeps edges clean but cannot add detail, so draw important elements at @2x size."));
         }
         if groups.is_empty() {
-            ui.colored_label(theme::MINT, tr!("No problems found.", "Замечаний нет."));
+            ui.colored_label(theme::MINT, tr!("No problems found."));
         }
         egui::ScrollArea::vertical().auto_shrink(false).show(ui, |ui| {
             for group in groups.iter() {
@@ -40,8 +40,8 @@ impl App {
             let stems = self.skin.as_ref().unwrap().missing_sizes().into_iter().map(|m| m.0).collect();
             let result = self.on_disk("", stems, |skin| Ok(skin.make_sizes()));
             self.say(result.and_then(|(made, bad)| match bad {
-                0 => Ok(trf!("Files created: {}", "Создано файлов: {}", made)),
-                _ => Err(trf!("Files created: {}, unreadable pictures skipped: {}", "Создано файлов: {}, нечитаемых картинок пропущено: {}", made, bad)),
+                0 => Ok(trf!("Files created: {count}", count = made)),
+                _ => Err(trf!("Files created: {count}, unreadable pictures skipped: {skipped}", count = made, skipped = bad)),
             }));
         }
         if let Some(name) = open {

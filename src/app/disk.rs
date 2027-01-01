@@ -152,8 +152,8 @@ impl App {
         if on_disk {
             self.refresh();
             self.rewatch(&stems);
-            let what = if name.is_empty() { tr!("the last change", "последнее изменение").to_string() } else { name.clone() };
-            self.say(result.map(|()| if forward { trf!("Done again: {what}", "Повторено: {what}") } else { trf!("Undone: {what}. Ctrl+Y does it again", "Отменено: {what}. Повторить: Ctrl+Y") }));
+            let what = if name.is_empty() { tr!("the last change").to_string() } else { name.clone() };
+            self.say(result.map(|()| if forward { trf!("Done again: {what}", what = what) } else { trf!("Undone: {what}. Ctrl+Y does it again", what = what) }));
         }
         if !name.is_empty() {
             self.selected = Some(name);
@@ -181,7 +181,7 @@ impl App {
 
     pub(super) fn delete(&mut self, name: &str) {
         let result = self.take_out(name, |skin| skin.delete(name));
-        self.say(result.map(|()| trf!("{name}: deleted, the game shows its default. Undo with Ctrl+Z", "{name}: удалён, игра покажет стандартный. Вернуть: Ctrl+Z")));
+        self.say(result.map(|()| trf!("{name}: deleted, the game shows its default. Undo with Ctrl+Z", name = name)));
     }
 
     /// Puts a deleted element back, or adds the standard picture of one the skin never had.
@@ -198,7 +198,7 @@ impl App {
             }
             Ok(())
         });
-        self.say(result.map(|()| trf!("{name}: back in the skin", "{name}: снова в скине")));
+        self.say(result.map(|()| trf!("{name}: back in the skin", name = name)));
     }
 
     /// Adds every standard picture of one mode, for a skin made without it.
@@ -206,7 +206,7 @@ impl App {
         let pick = |path: &str| path.split('/').next() == Some(folder);
         let stems = catalog::TEMPLATE.iter().filter(|t| pick(t.0)).map(|t| catalog::stem_of(t.0).to_string()).collect();
         let result = self.on_disk("", stems, |skin| skin.add_standard(pick));
-        self.say(result.map(|added| trf!("Elements added: {}", "Добавлено элементов: {}", added.len())));
+        self.say(result.map(|added| trf!("Elements added: {count}", count = added.len())));
     }
 }
 

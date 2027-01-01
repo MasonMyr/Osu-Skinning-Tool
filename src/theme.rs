@@ -1,4 +1,10 @@
 //! Look and motion: flat dark surfaces, one accent (the osu! pink), no shadows.
+use crate::lang;
+use std::{os::windows::io::AsRawHandle, sync::{Arc, Mutex}};
+use windows_sys::Win32::{
+    Foundation::CloseHandle,
+    System::Memory::{CreateFileMappingW, MapViewOfFile, FILE_MAP_READ, PAGE_READONLY},
+};
 use egui::{epaint::text::{FontData, FontDefinitions}, vec2, Color32, CornerRadius, FontFamily, FontId, Pos2, Rect, Response, RichText, Sense, Stroke, StrokeKind, TextStyle, TextureHandle, Ui, Vec2};
 
 pub const VOID: Color32 = Color32::from_rgb(0x0d, 0x0e, 0x11);
@@ -26,7 +32,13 @@ pub fn bold() -> FontFamily {
     FontFamily::Name("bold".into())
 }
 
-pub fn apply(ctx: &egui::Context) {
+/// Windows fonts for the scripts Segoe UI lacks, used for language names and skin names whatever
+/// the language: Chinese and Japanese, Korean, Thai and the scripts of India.
+const WIDE_FONTS: [&str; 4] = ["msyh.ttc", "malgun.ttf", "LeelawUI.ttf", "Nirmala.ttc"];
+
+/// Fonts of the interface. The same characters look different in Chinese and Japanese, so the font
+/// of the chosen language goes first. Called again when the language changes.
+pub fn fonts(ctx: &egui::Context) {
     // System fonts (system-ui and a mono substitute); egui defaults stay as fallback.
     let mut fonts = FontDefinitions::default();
     let mut load = |name: &str, file: &str| {
@@ -44,7 +56,58 @@ pub fn apply(ctx: &egui::Context) {
     let mut strong = fonts.families[&FontFamily::Proportional].clone();
     strong.splice(0..0, bold_font);
     fonts.families.insert(bold(), strong);
+    let code = lang::all()[lang::current()].code.as_str();
+    // Loaded only for their own language.
+    let own = match code {
+        "ja" => "YuGothM.ttc",
+        "ko" => "malgun.ttf",
+        "zh-TW" => "msjh.ttc",
+        _ => "msyh.ttc",
+    };
+    for file in std::iter::once(own).chain(WIDE_FONTS.into_iter().filter(|f| *f != own)) {
+        // Read once: they are large.
+        if let Some(data) = wide_font(file) {
+            fonts.font_data.insert(file.into(), data);
+            for family in [FontFamily::Proportional, FontFamily::Monospace, bold()] {
+                fonts.families.entry(family).or_default().push(file.into());
+            }
+        }
+    }
     ctx.set_fonts(fonts);
+}
+
+fn wide_font(file: &str) -> Option<Arc<FontData>> {
+    static READ: Mutex<Vec<(String, Option<Arc<FontData>>)>> = Mutex::new(Vec::new());
+    let mut read = READ.lock().ok()?;
+    if let Some((_, data)) = read.iter().find(|r| r.0 == file) {
+        return data.clone();
+    }
+    // Borrowed, not owned: egui copies owned bytes for every family that uses them.
+    let data = map(&format!("C:/Windows/Fonts/{file}")).map(|b| Arc::new(FontData::from_static(b)));
+    read.push((file.into(), data.clone()));
+    data
+}
+
+/// The file as memory shared with Windows, for as long as the program runs. Reading these fonts
+/// instead would add some 70 MB to it.
+fn map(path: &str) -> Option<&'static [u8]> {
+    let file = std::fs::File::open(path).ok()?;
+    let length = usize::try_from(file.metadata().ok()?.len()).ok()?;
+    // SAFETY: a read only view of a whole system font, which nobody writes to. It is never unmapped,
+    // so the bytes live as long as the program; the view holds the mapping after its handle is closed.
+    unsafe {
+        let mapping = CreateFileMappingW(file.as_raw_handle(), std::ptr::null(), PAGE_READONLY, 0, 0, std::ptr::null());
+        if mapping.is_null() {
+            return None;
+        }
+        let view = MapViewOfFile(mapping, FILE_MAP_READ, 0, 0, 0);
+        CloseHandle(mapping);
+        (!view.Value.is_null()).then(|| std::slice::from_raw_parts(view.Value.cast::<u8>(), length))
+    }
+}
+
+pub fn apply(ctx: &egui::Context) {
+    fonts(ctx);
     ctx.set_theme(egui::Theme::Dark);
     ctx.all_styles_mut(|s| {
         s.animation_time = FAST;

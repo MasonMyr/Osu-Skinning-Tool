@@ -11,6 +11,8 @@ mod reference;
 #[cfg(test)]
 mod robot;
 mod tabs;
+#[cfg(test)]
+pub use tabs::texts as table_texts;
 mod updates;
 mod window;
 
@@ -175,7 +177,7 @@ pub fn texture(ctx: &egui::Context, name: &str, img: &RgbaImage) -> TextureHandl
 
 /// The dialog for choosing pictures.
 fn pick_images() -> rfd::FileDialog {
-    rfd::FileDialog::new().add_filter(tr!("Images", "Изображения"), &["png", "jpg", "jpeg", "bmp", "webp", "gif"])
+    rfd::FileDialog::new().add_filter(tr!("Images"), &["png", "jpg", "jpeg", "bmp", "webp", "gif"])
 }
 
 impl App {
@@ -266,7 +268,7 @@ impl App {
         match skin {
             Ok(skin) => {
                 self.stems = skin.stems();
-                self.say(Ok(trf!("Opened skin {}", "Открыт скин {}", skin::name_of(&skin.dir))));
+                self.say(Ok(trf!("Opened skin {name}", name = skin::name_of(&skin.dir))));
                 self.skin = Some(skin);
                 self.thumbs.clear();
                 self.muted.clear();
@@ -360,9 +362,9 @@ impl App {
                 }
                 let layer = Layer::fit(size.0, size.1, img.dimensions());
                 self.add_layer(ctx, name, img, layer);
-                self.say(Ok(tr!("Image added: drag to move, scroll to resize", "Картинка вставлена: тяните мышью, колесо меняет масштаб").into()));
+                self.say(Ok(tr!("Image added: drag to move, scroll to resize").into()));
             }
-            Err(e) => self.say(Err(trf!("Could not open {}: {e}", "Не удалось открыть {}: {e}", path.display()))),
+            Err(e) => self.say(Err(trf!("Could not open {file}: {e}", file = path.display(), e = e))),
         }
     }
 
@@ -376,7 +378,7 @@ impl App {
     fn edit_current(&mut self, ctx: &egui::Context) {
         let (Some(skin), Some(Base { name, size, .. })) = (&self.skin, self.base.clone()) else { return };
         let Some((img, factor)) = skin.image(&name).filter(|_| !skin.is_blank(&name)).or_else(|| skin.original(&name)) else {
-            return self.say(Err(tr!("This element has no image yet", "У этого элемента ещё нет картинки").into()));
+            return self.say(Err(tr!("This element has no image yet").into()));
         };
         let layer = Layer { w: size.0, h: size.1, scale: 1.0 / factor, ..Default::default() };
         self.add_layer(ctx, name, img, layer);
@@ -403,14 +405,14 @@ impl App {
         let Some(name) = self.selected.clone().filter(|n| self.edits.get(n).is_some_and(|e| e.dirty)) else { return };
         let result = self.save_one(&name);
         let [sd, hd] = skin::files(&name);
-        self.say(result.map(|()| trf!("Saved: {sd} and {hd}. In game: Ctrl+Alt+Shift+S", "Сохранено: {sd} и {hd}. В игре: Ctrl+Alt+Shift+S")));
+        self.say(result.map(|()| trf!("Saved: {sd} and {hd}. In game: Ctrl+Alt+Shift+S", sd = sd, hd = hd)));
     }
 
     fn save_all(&mut self) {
         let mut dirty: Vec<String> = self.edits.iter().filter(|e| e.1.dirty).map(|e| e.0.clone()).collect();
         // An element before its frames, always in the same order.
         dirty.sort();
-        let mut result = Ok(tr!("All changes saved", "Все изменения сохранены").to_string());
+        let mut result = Ok(tr!("All changes saved").to_string());
         for name in dirty {
             if let Err(e) = self.save_one(&name) {
                 result = Err(e);
@@ -467,16 +469,16 @@ impl App {
                 ui.set_max_width(room);
                 ui.add(egui::Label::new(RichText::new(name).monospace().color(theme::ASH)).truncate());
             });
-            if theme::ghost(ui, tr!("← Home", "← На главную")).clicked() {
+            if theme::ghost(ui, tr!("← Home")).clicked() {
                 let ctx = ui.ctx().clone();
                 self.request_leave(&ctx, Leave::Home);
             }
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                 let unsaved = self.unsaved();
-                if unsaved > 0 && theme::primary(ui, &trf!("Save all · {unsaved}", "Сохранить всё · {unsaved}")).clicked() {
+                if unsaved > 0 && theme::primary(ui, &trf!("Save all · {unsaved}", unsaved = unsaved)).clicked() {
                     self.save_all();
                 }
-                if unsaved == 0 && theme::ghost(ui, tr!("Export .osk", "Экспорт .osk")).clicked() {
+                if unsaved == 0 && theme::ghost(ui, tr!("Export .osk")).clicked() {
                     self.export();
                 }
                 self.open_in_game_button(ui);
@@ -484,7 +486,7 @@ impl App {
                 let mut tab = self.tab as usize;
                 // Right-to-left layout would mirror the tabs, so they get their own.
                 ui.allocate_ui_with_layout(vec2(530.0, 34.0), egui::Layout::left_to_right(egui::Align::Center), |ui| {
-                    theme::tabs(ui, "tabs", &tr!(["Element", "Preview", "Import", "Sounds", "Check", "skin.ini"], ["Элемент", "Просмотр", "Импорт", "Звуки", "Проверка", "skin.ini"]), &mut tab);
+                    theme::tabs(ui, "tabs", &[tr!("Element"), tr!("Preview"), tr!("Import"), tr!("Sounds"), tr!("Check"), tr!("skin.ini")], &mut tab);
                 });
                 let tab = [Tab::Editor, Tab::Preview, Tab::Import, Tab::Sounds, Tab::Check, Tab::Ini][tab];
                 if tab != self.tab {
@@ -534,19 +536,19 @@ impl App {
         let busy = self.poll_in_game(&ctx);
         if let Some(leave) = self.leave {
             egui::Modal::new(egui::Id::unique("leave")).frame(theme::card()).show(&ctx, |ui| {
-                ui.label(RichText::new(tr!("You have unsaved changes", "Есть несохранённые изменения")).heading());
-                ui.colored_label(theme::ASH, trf!("Changes: {}", "Изменений: {}", self.unsaved()));
+                ui.label(RichText::new(tr!("You have unsaved changes")).heading());
+                ui.colored_label(theme::ASH, trf!("Changes: {count}", count = self.unsaved()));
                 ui.horizontal(|ui| {
-                    if theme::primary(ui, tr!("Save all", "Сохранить всё")).clicked() {
+                    if theme::primary(ui, tr!("Save all")).clicked() {
                         self.save_all();
                         if self.unsaved() == 0 {
                             self.finish_leave(&ctx, leave);
                         }
                     }
-                    if theme::ghost(ui, tr!("Don't save", "Не сохранять")).clicked() {
+                    if theme::ghost(ui, tr!("Don't save")).clicked() {
                         self.finish_leave(&ctx, leave);
                     }
-                    if theme::ghost(ui, tr!("Cancel", "Отмена")).clicked() {
+                    if theme::ghost(ui, tr!("Cancel")).clicked() {
                         self.leave = None;
                     }
                 });

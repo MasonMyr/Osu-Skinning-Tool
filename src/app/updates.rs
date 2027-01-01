@@ -19,19 +19,19 @@ impl Updates {
         if let Some(answer) = self.rx.as_ref().and_then(|rx| rx.try_recv().ok()) {
             (self.rx, self.answer) = (None, Some(answer));
         }
-        let button = ui.add_enabled_ui(self.rx.is_none(), |ui| theme::ghost(ui, tr!("Check for updates", "Проверить обновления"))).inner;
+        let button = ui.add_enabled_ui(self.rx.is_none(), |ui| theme::ghost(ui, tr!("Check for updates"))).inner;
         if button.clicked() {
             (self.rx, self.answer, self.asked) = (Some(update::check(ui.ctx().clone())), None, true);
         }
         match &self.answer {
             Some(Ok(Some(version))) => {
-                ui.hyperlink_to(trf!("Version {version} is available: download", "Доступна версия {version}: скачать"), update::PAGE);
+                ui.hyperlink_to(trf!("Version {version} is available: download", version = version), update::PAGE);
             }
             Some(Ok(None)) if self.asked => {
-                ui.colored_label(theme::MINT, tr!("You have the latest version", "У вас последняя версия"));
+                ui.colored_label(theme::MINT, tr!("You have the latest version"));
             }
             Some(Err(e)) if self.asked => {
-                ui.colored_label(theme::GOLD, trf!("Could not check: {e}", "Не удалось проверить: {e}"));
+                ui.colored_label(theme::GOLD, trf!("Could not check: {e}", e = e));
             }
             None if self.asked => {
                 ui.spinner();

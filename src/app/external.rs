@@ -23,7 +23,7 @@ fn modified(path: &Path) -> SystemTime {
 
 impl App {
     fn choose_editor(&mut self) -> bool {
-        let Some(app) = rfd::FileDialog::new().set_title(tr!("Choose an image editor", "Выберите редактор изображений")).set_directory(std::env::var_os("ProgramFiles").unwrap_or_default()).add_filter(tr!("Programs", "Программы"), &["exe"]).pick_file() else {
+        let Some(app) = rfd::FileDialog::new().set_title(tr!("Choose an image editor")).set_directory(std::env::var_os("ProgramFiles").unwrap_or_default()).add_filter(tr!("Programs"), &["exe"]).pick_file() else {
             return false;
         };
         settings::save("editor", &app.to_string_lossy());
@@ -55,7 +55,7 @@ impl App {
                 self.watched.retain(|w| w.stem != stem);
                 self.watched.push(Watched { stem: stem.to_string(), seen: modified(&path), path, before: None });
                 self.rewatch(&[stem.to_string()].into());
-                self.say(Ok(tr!("Opened. Save the file there and it updates here", "Открыто. Сохраните файл там, и он обновится здесь").into()));
+                self.say(Ok(tr!("Opened. Save the file there and it updates here").into()));
             }
             Err(e) => self.say(Err(e)),
         }
@@ -63,12 +63,12 @@ impl App {
 
     pub(super) fn external_buttons(&mut self, ui: &mut egui::Ui, stem: &str, size: (u32, u32)) {
         let program = self.editor.as_ref().and_then(|p| p.file_stem()).map(|n| n.to_string_lossy().into_owned());
-        let label = program.as_ref().map_or_else(|| tr!("Edit in another program…", "Открыть в программе…").to_string(), |n| trf!("Edit in {n}", "Открыть в {n}"));
-        let hint = tr!("Opens the file of this element. Changes are picked up when you save it there. Note: MS Paint loses transparency", "Откроет файл элемента. Изменения подхватятся после сохранения там. Учтите: Paint теряет прозрачность");
+        let label = program.as_ref().map_or_else(|| tr!("Edit in another program…").to_string(), |n| trf!("Edit in {n}", n = n));
+        let hint = tr!("Opens the file of this element. Changes are picked up when you save it there. Note: MS Paint loses transparency");
         if theme::ghost(ui, &label).on_hover_text(hint).clicked() {
             self.edit_externally(stem, size);
         }
-        if program.is_some() && ui.link(tr!("Choose another program", "Выбрать другую программу")).clicked() {
+        if program.is_some() && ui.link(tr!("Choose another program")).clicked() {
             self.choose_editor();
         }
     }
@@ -109,7 +109,7 @@ impl App {
             let before = self.watched[i].before.take();
             let Some(Ok(now)) = self.skin.as_ref().map(|s| s.snapshot(&stems)) else { return };
             let result = self.change(&stem, stems, now, before, |skin| skin.match_size(&stem, path.file_stem().is_some_and(|n| n.to_string_lossy().ends_with("@2x"))));
-            self.say(result.map(|()| trf!("{stem}: updated from the editor", "{stem}: обновлено из редактора")));
+            self.say(result.map(|()| trf!("{stem}: updated from the editor", stem = stem)));
         }
     }
 }
