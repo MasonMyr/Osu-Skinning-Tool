@@ -3,7 +3,7 @@
 <p align="center">Бесплатная программа с открытым кодом для создания скинов osu! на Windows.<br>Нарисуйте. Посмотрите в движении. Поделитесь .osk.</p>
 <p align="center">
   <a href="https://github.com/MasonMyr/Osu-Skinning-Tool/releases/latest"><b>Скачать</b></a> ·
-  Версия 0.1.3 ·
+  Версия 0.1.4 ·
   <a href="CHANGELOG.md">Что нового</a> ·
   <a href="https://masonmyr.github.io/Osu-Skinning-Tool/">Сайт</a> ·
   <a href="README.md">English</a>

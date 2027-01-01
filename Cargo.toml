@@ -1,6 +1,6 @@
 [package]
 name = "osu-skin-editor"
-version = "0.1.3"
+version = "0.1.4"
 edition = "2024"
 description = "A free, open-source editor for osu! skins"
 license = "MIT"

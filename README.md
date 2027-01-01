@@ -3,7 +3,7 @@
 <p align="center">A free, open-source Windows app for making osu! skins.<br>Draw. See it move. Share the .osk.</p>
 <p align="center">
   <a href="https://github.com/MasonMyr/Osu-Skinning-Tool/releases/latest"><b>Download</b></a> ·
-  Version 0.1.3 ·
+  Version 0.1.4 ·
   <a href="CHANGELOG.md">What is new</a> ·
   <a href="https://masonmyr.github.io/Osu-Skinning-Tool/">Website</a> ·
   <a href="README.ru.md">Русский</a>
