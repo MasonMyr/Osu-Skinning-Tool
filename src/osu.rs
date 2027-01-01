@@ -105,12 +105,12 @@ fn belongs_to(program: &Path, skin: &Path) -> bool {
 
 /// Packs the skin under the name of its folder and opens that file with the game.
 fn checked(skin: &Path) -> Result<Running, String> {
-    let game = running().ok_or_else(|| tr!("osu! is not running", "osu! не запущена").to_string())?;
+    let game = running().ok_or_else(|| tr!("osu! is not running").to_string())?;
     if state_of(&game.title) == Game::Busy {
         return Err(busy().into());
     }
     if !belongs_to(&game.program, skin) {
-        return Err(tr!("This skin is not in the Skins folder of the running osu!", "Этот скин лежит не в папке Skins запущенной osu!").into());
+        return Err(tr!("This skin is not in the Skins folder of the running osu!").into());
     }
     Ok(game)
 }
@@ -138,7 +138,7 @@ fn deliver(program: &Path, skin: &Path, temp: &Path) -> Result<(), String> {
     let start = Instant::now();
     while osk.exists() {
         if start.elapsed() > PATIENCE {
-            return Err(tr!("osu! did not take the skin. Open its main menu and try again. If it runs as administrator, start OST the same way", "osu! не приняла скин. Откройте в ней главное меню и попробуйте ещё раз. Если она запущена от администратора, так же запустите и OST").into());
+            return Err(tr!("osu! did not take the skin. Open its main menu and try again. If it runs as administrator, start OST the same way").into());
         }
         sleep(Duration::from_millis(50));
     }
@@ -147,7 +147,7 @@ fn deliver(program: &Path, skin: &Path, temp: &Path) -> Result<(), String> {
 }
 
 pub fn busy() -> &'static str {
-    tr!("A beatmap is open in osu!. Leave it first, so nothing interrupts the play", "В osu! открыта карта. Сначала выйдите из неё, чтобы не прервать игру")
+    tr!("A beatmap is open in osu!. Leave it first, so nothing interrupts the play")
 }
 
 /// Hands the skin over on another thread, because the game takes a moment.

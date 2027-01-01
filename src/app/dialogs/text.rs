@@ -30,7 +30,7 @@ pub struct TextDialog {
 }
 
 pub fn read_font(path: &Path) -> Result<FontVec, String> {
-    std::fs::read(path).map_err(|e| e.to_string()).and_then(|b| FontVec::try_from_vec(b).map_err(|e| e.to_string())).map_err(|e| trf!("Could not read the font: {e}", "Не удалось прочитать шрифт: {e}"))
+    std::fs::read(path).map_err(|e| e.to_string()).and_then(|b| FontVec::try_from_vec(b).map_err(|e| e.to_string())).map_err(|e| trf!("Could not read the font: {e}", e = e))
 }
 
 /// Known fonts and any font file. Returns whether the choice changed.
@@ -43,8 +43,8 @@ pub fn font_picker(ui: &mut egui::Ui, font: &mut PathBuf) -> bool {
                 changed |= ui.selectable_value(font, path.into(), label).changed();
             }
         });
-        if theme::ghost(ui, tr!("Font file…", "Файл шрифта…")).clicked()
-            && let Some(path) = rfd::FileDialog::new().add_filter(tr!("Fonts", "Шрифты"), &["ttf", "otf"]).pick_file()
+        if theme::ghost(ui, tr!("Font file…")).clicked()
+            && let Some(path) = rfd::FileDialog::new().add_filter(tr!("Fonts"), &["ttf", "otf"]).pick_file()
         {
             *font = path;
             changed = true;
@@ -153,7 +153,7 @@ impl App {
         let size = self.edits.get(&name).map_or(size, |e| (e.layer.w, e.layer.h));
         let Some(mut d) = self.text.take() else { return };
         if size.0.max(size.1) > skin::LARGEST / 2 {
-            return self.say(Err(tr!("This element is too large to edit", "Этот элемент слишком большой для правки").into()));
+            return self.say(Err(tr!("This element is too large to edit").into()));
         }
         if d.preview.is_none() {
             let font = read_font(&d.font);
@@ -172,7 +172,7 @@ impl App {
         let (mut apply, mut cancel, mut changed) = (false, false, false);
         let modal = egui::Modal::new(egui::Id::unique("text")).frame(theme::card()).show(ctx, |ui| {
             ui.set_width(440.0);
-            ui.label(RichText::new(tr!("Text", "Текст")).heading());
+            ui.label(RichText::new(tr!("Text")).heading());
             let (area, _) = ui.allocate_exact_size(vec2(440.0, 200.0), egui::Sense::hover());
             ui.painter().rect_filled(area, 8.0, theme::GRAPHITE);
             match &d.preview {
@@ -185,22 +185,22 @@ impl App {
                 }
                 None => {}
             }
-            changed |= ui.add(egui::TextEdit::multiline(&mut d.text).hint_text(tr!("Your text", "Ваш текст")).desired_rows(2).desired_width(f32::INFINITY)).changed();
+            changed |= ui.add(egui::TextEdit::multiline(&mut d.text).hint_text(tr!("Your text")).desired_rows(2).desired_width(f32::INFINITY)).changed();
             changed |= font_picker(ui, &mut d.font);
             egui::Grid::new("text-options").num_columns(2).spacing(vec2(16.0, 8.0)).show(ui, |ui| {
-                ui.label(tr!("Size", "Размер"));
+                ui.label(tr!("Size"));
                 ui.horizontal(|ui| {
                     changed |= ui.add(egui::Slider::new(&mut d.size, 4.0..=400.0).logarithmic(true).max_decimals(0)).changed();
                     changed |= ui.color_edit_button_srgb(&mut d.colour).changed();
                 });
                 ui.end_row();
-                ui.label(tr!("Outline", "Обводка"));
+                ui.label(tr!("Outline"));
                 ui.horizontal(|ui| {
                     changed |= ui.add(egui::Slider::new(&mut d.outline, 0.0..=12.0).max_decimals(1)).changed();
                     changed |= ui.color_edit_button_srgb(&mut d.outline_colour).changed();
                 });
                 ui.end_row();
-                ui.label(tr!("Offset", "Сдвиг"));
+                ui.label(tr!("Offset"));
                 ui.horizontal(|ui| {
                     for (label, v) in [("X", &mut d.x), ("Y", &mut d.y)] {
                         ui.label(label);
@@ -209,17 +209,17 @@ impl App {
                 });
                 ui.end_row();
             });
-            changed |= ui.checkbox(&mut d.over, tr!("On top of the current picture", "Поверх текущей картинки")).changed();
+            changed |= ui.checkbox(&mut d.over, tr!("On top of the current picture")).changed();
             ui.horizontal(|ui| {
-                apply = ui.add_enabled_ui(!d.text.trim().is_empty() && matches!(d.preview, Some(Ok(_))), |ui| theme::primary(ui, tr!("Apply", "Применить"))).inner.clicked();
-                cancel = theme::ghost(ui, tr!("Cancel", "Отмена")).clicked();
+                apply = ui.add_enabled_ui(!d.text.trim().is_empty() && matches!(d.preview, Some(Ok(_))), |ui| theme::primary(ui, tr!("Apply"))).inner.clicked();
+                cancel = theme::ghost(ui, tr!("Cancel")).clicked();
             });
         });
         if apply && !changed {
             if let Some(Ok((img, _))) = d.preview {
                 let layer = compose::Layer { w: size.0, h: size.1, scale: 0.5, ..Default::default() };
                 self.add_layer(ctx, name, img, layer);
-                self.say(Ok(tr!("Text added. Save to write it to the skin", "Текст добавлен. Сохраните, чтобы записать в скин").into()));
+                self.say(Ok(tr!("Text added. Save to write it to the skin").into()));
             }
         } else if !cancel && !modal.should_close() {
             if changed {

@@ -13,7 +13,7 @@ use egui::{pos2, vec2, Align2, Color32, FontId, Painter, Pos2, Rect, TextureHand
 use std::collections::HashMap;
 
 pub fn scenes() -> [&'static str; 10] {
-    ["osu!", "osu!taiko", "osu!catch", "osu!mania", tr!("Pause", "Пауза"), tr!("Results", "Результаты"), tr!("Spinner", "Спиннер"), tr!("Main menu", "Меню"), tr!("Song select", "Песни"), tr!("Mods", "Моды")]
+    ["osu!", "osu!taiko", "osu!catch", "osu!mania", tr!("Pause"), tr!("Results"), tr!("Spinner"), tr!("Main menu"), tr!("Song select"), tr!("Mods")]
 }
 
 /// skin.ini keys with nothing to show in the preview: sounds, breaks and a few mania details.
@@ -441,7 +441,7 @@ pub fn show(ui: &mut egui::Ui, skin: &Skin, cache: &mut Cache, ini: &str, view: 
     play(&mut s, scene, keys, backdrop.is_none());
     let missing = std::mem::take(&mut s.missing);
     if !missing.is_empty() {
-        ui.colored_label(theme::ASH, trf!("Missing from both the skin and the template: {}", "Нет ни в скине, ни в шаблоне: {}", missing.join(", ")));
+        ui.colored_label(theme::ASH, trf!("Missing from both the skin and the template: {names}", names = missing.join(", ")));
     }
 }
 

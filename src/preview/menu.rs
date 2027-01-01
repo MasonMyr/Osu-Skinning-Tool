@@ -107,7 +107,7 @@ pub(super) fn main(s: &mut Scene, t: f32, own_back: bool) {
         s.painter.line_segment([centre + dir * 196.0, centre + dir * (204.0 + 90.0 * level)], egui::Stroke::new(9.0 * s.k, glow.gamma_multiply(0.75)));
     }
     s.painter.circle(centre, 194.0 * s.k, theme::GRAPHITE, egui::Stroke::new(12.0 * s.k, white));
-    s.painter.text(centre, Align2::CENTER_CENTER, tr!("game logo", "логотип игры"), FontId::proportional(26.0 * s.k), theme::ASH);
+    s.painter.text(centre, Align2::CENTER_CENTER, tr!("game logo"), FontId::proportional(26.0 * s.k), theme::ASH);
     // Shown when the client starts: unfolds, then fades.
     let age = t.rem_euclid(7.0);
     if age < 2.4 && s.native("welcome_text").is_some_and(|d| d.0 > 2.0) {
@@ -181,10 +181,10 @@ pub(super) fn songs(s: &mut Scene, t: f32, own_back: bool) {
         None => s.fill(0.0, 0.0, WIDE, 96.0, SHADE),
     }
     s.write("Glass Harbour - Tidepool [Insane]", 40.0, 20.0, 26.0, white);
-    s.write(tr!("Mapped by OST", "Автор карты: OST"), 40.0, 44.0, 16.0, white);
+    s.write(tr!("Mapped by OST"), 40.0, 44.0, 16.0, white);
     s.write("Length: 03:12  BPM: 174  Objects: 812", 8.0, 68.0, 16.0, white);
     s.write("CS:4 AR:9 OD:8 HP:6 Stars:5.3", 8.0, 90.0, 13.0, white);
-    for (i, text) in tr!(["Collections", "Recent", "By artist", "By difficulty", "No grouping"], ["Коллекции", "Недавние", "По авторам", "По сложности", "Без групп"]).into_iter().enumerate() {
+    for (i, text) in [tr!("Collections"), tr!("Recent"), tr!("By artist"), tr!("By difficulty"), tr!("No grouping")].into_iter().enumerate() {
         let (x, chosen) = (WIDE - 631.0 + 118.5 * i as f32, i == 4);
         let tint = if chosen { white } else { Color32::from_rgb(198, 40, 87) };
         if s.native("selection-tab").is_some() {
@@ -227,7 +227,7 @@ fn back(s: &mut Scene) {
         s.put("menu-back", Align2::LEFT_BOTTOM, 0.0, 768.0, None, Color32::WHITE);
     } else {
         s.fill(0.0, 706.0, 150.0, 48.0, Color32::from_rgb(238, 51, 153));
-        s.write(tr!("back", "назад"), 60.0, 730.0, 20.0, Color32::WHITE);
+        s.write(tr!("back"), 60.0, 730.0, 20.0, Color32::WHITE);
     }
 }
 
@@ -236,11 +236,11 @@ pub(super) fn mods(s: &mut Scene, t: f32, own_back: bool) {
         s.cover("menu-background", Color32::WHITE);
     }
     s.fill(0.0, 0.0, WIDE, 768.0, Color32::from_black_alpha(215));
-    s.write(tr!("Mod select", "Выбор модов"), 60.0, 80.0, 34.0, Color32::WHITE);
+    s.write(tr!("Mod select"), 60.0, 80.0, 34.0, Color32::WHITE);
     let rows: [(&str, &[&str]); 3] = [
-        (tr!("Reduction", "Облегчение"), &["easy", "nofail", "halftime"]),
-        (tr!("Increase", "Усложнение"), &["hardrock", "suddendeath", "doubletime", "hidden", "flashlight"]),
-        (tr!("Special", "Особые"), &["relax", "relax2", "spunout", "autoplay", "scorev2"]),
+        (tr!("Reduction"), &["easy", "nofail", "halftime"]),
+        (tr!("Increase"), &["hardrock", "suddendeath", "doubletime", "hidden", "flashlight"]),
+        (tr!("Special"), &["relax", "relax2", "spunout", "autoplay", "scorev2"]),
     ];
     let mut n = 0;
     let picked = (t / 0.8) as usize % 13;
@@ -254,7 +254,7 @@ pub(super) fn mods(s: &mut Scene, t: f32, own_back: bool) {
             n += 1;
         }
     }
-    s.button(tr!("1. Reset all mods", "1. Сбросить все моды"), 541.0, 736.0, Color32::from_rgb(230, 80, 30));
-    s.button(tr!("2. Close", "2. Закрыть"), 621.0, 736.0, Color32::from_rgb(120, 120, 130));
+    s.button(tr!("1. Reset all mods"), 541.0, 736.0, Color32::from_rgb(230, 80, 30));
+    s.button(tr!("2. Close"), 621.0, 736.0, Color32::from_rgb(120, 120, 130));
     s.cursor_at(|t| (800.0 + 180.0 * (t * 0.9).sin(), 420.0 + 140.0 * (t * 1.2).cos()), t);
 }

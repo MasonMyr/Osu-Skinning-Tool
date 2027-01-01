@@ -42,8 +42,8 @@ impl App {
         let has_static = skin.has(base);
         let (mut action, mut pick) = (None, None);
         ui.horizontal(|ui| {
-            ui.label(RichText::new(tr!("Animation", "Анимация")).family(theme::bold()));
-            let summary = if frames.is_empty() { tr!("no frames yet", "кадров пока нет").to_string() } else { trf!("{} frames · {:.0} per second", "кадров: {} · {:.0} в секунду", frames.len(), fps) };
+            ui.label(RichText::new(tr!("Animation")).family(theme::bold()));
+            let summary = if frames.is_empty() { tr!("no frames yet").to_string() } else { trf!("{count} frames · {fps} per second", count = frames.len(), fps = format!("{:.0}", fps)) };
             ui.colored_label(theme::FOG, summary);
         });
         ui.horizontal(|ui| {
@@ -58,7 +58,7 @@ impl App {
                 ui.ctx().request_repaint_after(std::time::Duration::from_secs_f64(1.0 / fps.min(60.0)));
             }
             egui::ScrollArea::horizontal().id_salt("frames").show(ui, |ui| {
-                let still = has_static.then(|| (base.to_string(), tr!("still", "статика").to_string()));
+                let still = has_static.then(|| (base.to_string(), tr!("still").to_string()));
                 let numbered = frames.iter().enumerate().map(|(i, f)| (f.clone(), i.to_string()));
                 for (frame, label) in still.into_iter().chain(numbered) {
                     let (rect, resp) = ui.allocate_exact_size(vec2(56.0, 64.0), Sense::click());
@@ -81,34 +81,34 @@ impl App {
         });
         ui.horizontal_wrapped(|ui| {
             if let Some(i) = frames.iter().position(|f| f == name) {
-                if i > 0 && theme::ghost(ui, tr!("← Earlier", "← Раньше")).clicked() {
+                if i > 0 && theme::ghost(ui, tr!("← Earlier")).clicked() {
                     action = Some(Do::Move(frames[i - 1].clone()));
                 }
-                if i + 1 < frames.len() && theme::ghost(ui, tr!("Later →", "Позже →")).clicked() {
+                if i + 1 < frames.len() && theme::ghost(ui, tr!("Later →")).clicked() {
                     action = Some(Do::Move(frames[i + 1].clone()));
                 }
                 if frames.len() > 1 {
                     ui.separator();
                 }
             }
-            if theme::ghost(ui, tr!("Add frames…", "Добавить кадры…")).on_hover_text(tr!("Pick several files at once, they are added in number order", "Можно выбрать сразу несколько файлов, они добавятся по порядку номеров")).clicked() {
+            if theme::ghost(ui, tr!("Add frames…")).on_hover_text(tr!("Pick several files at once, they are added in number order")).clicked() {
                 action = Some(Do::Add);
             }
-            if theme::ghost(ui, tr!("Duplicate as frame", "Копия в новый кадр")).on_hover_text(tr!("The saved picture shown now becomes one more frame", "Сохранённая картинка, открытая сейчас, станет ещё одним кадром")).clicked() {
+            if theme::ghost(ui, tr!("Duplicate as frame")).on_hover_text(tr!("The saved picture shown now becomes one more frame")).clicked() {
                 action = Some(Do::Duplicate);
             }
         });
         ui.horizontal_wrapped(|ui| {
-            if frames.iter().any(|f| f == name) && theme::ghost(ui, tr!("Remove this", "Убрать этот")).on_hover_text(tr!("Remove the selected frame, the later ones move up. Undo with Ctrl+Z", "Убрать выбранный кадр, следующие сдвинутся на его место. Отмена: Ctrl+Z")).clicked() {
+            if frames.iter().any(|f| f == name) && theme::ghost(ui, tr!("Remove this")).on_hover_text(tr!("Remove the selected frame, the later ones move up. Undo with Ctrl+Z")).clicked() {
                 action = Some(Do::Remove);
             }
-            if !frames.is_empty() && theme::ghost(ui, tr!("Remove last", "Убрать последний")).clicked() {
+            if !frames.is_empty() && theme::ghost(ui, tr!("Remove last")).clicked() {
                 action = Some(Do::RemoveLast);
             }
-            if frames.len() > 1 && theme::ghost(ui, tr!("Remove all", "Убрать все")).clicked() {
+            if frames.len() > 1 && theme::ghost(ui, tr!("Remove all")).clicked() {
                 action = Some(Do::RemoveAll);
             }
-            if removed && theme::ghost(ui, tr!("Bring back removed", "Вернуть убранный")).clicked() {
+            if removed && theme::ghost(ui, tr!("Bring back removed")).clicked() {
                 action = Some(Do::Restore(next.clone()));
             }
         });
@@ -128,7 +128,7 @@ impl App {
                 let current = self.skin.as_ref().and_then(|s| s.image(name).map(|i| i.0).or_else(|| s.original(name).map(|i| i.0)));
                 match current {
                     Some(img) => self.append(&base, sep, size, &[img]),
-                    None => self.say(Err(tr!("This element has no image yet", "У этого элемента ещё нет картинки").into())),
+                    None => self.say(Err(tr!("This element has no image yet").into())),
                 }
             }
             Some(Do::Remove) => {
@@ -137,13 +137,13 @@ impl App {
                 if result.is_ok() && !self.present(name) {
                     self.selected = Some(if frames.len() > 1 { frames[frames.len() - 2].clone() } else { base });
                 }
-                self.say(result.map(|()| trf!("Frame removed: {name}. Undo with Ctrl+Z", "Кадр убран: {name}. Отмена: Ctrl+Z")));
+                self.say(result.map(|()| trf!("Frame removed: {name}. Undo with Ctrl+Z", name = name)));
             }
             Some(Do::RemoveLast) => self.remove_frames(&base, &frames[frames.len() - 1..]),
             Some(Do::RemoveAll) => self.remove_frames(&base, &frames),
             Some(Do::Restore(frame)) => {
                 let result = self.on_disk(&frame, self.family(&frame), |skin| skin.revert(&frame));
-                self.say(result.map(|()| trf!("{frame}: restored", "{frame}: восстановлен")));
+                self.say(result.map(|()| trf!("{frame}: restored", frame = frame)));
             }
             Some(Do::Move(other)) => {
                 // Unsaved placement follows its picture.
@@ -176,7 +176,7 @@ impl App {
         stems.extend((0..count + images.len()).map(|i| format!("{base}{sep}{i}")));
         match self.on_disk(base, stems, |skin| skin.add_frames(base, sep, images, size)) {
             Ok(first) => {
-                self.say(Ok(trf!("Frames added: {}", "Добавлено кадров: {}", images.len())));
+                self.say(Ok(trf!("Frames added: {count}", count = images.len())));
                 self.selected = Some(first);
             }
             Err(e) => self.say(Err(e)),
@@ -189,7 +189,7 @@ impl App {
         if result.is_ok() && self.selected.as_ref().is_some_and(|s| frames.contains(s)) {
             self.selected = Some(base.to_string());
         }
-        self.say(result.map(|()| trf!("Frames removed: {}", "Убрано кадров: {}", frames.len())));
+        self.say(result.map(|()| trf!("Frames removed: {count}", count = frames.len())));
     }
 }
 

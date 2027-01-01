@@ -1,6 +1,6 @@
 //! The list of elements. An animation is one line; its frames open under it.
 use super::peek;
-use crate::{app::{dialogs::digits, App, Tab}, lang, skin::{self, catalog::{self, Element, MODES}}, theme};
+use crate::{app::{dialogs::digits, App, Tab}, skin::{self, catalog::{self, Element, MODES}}, theme};
 use egui::{vec2, Align2, Color32, FontId, Rect, RichText, Sense, StrokeKind, TextureHandle, Vec2};
 use std::collections::{BTreeSet, HashMap};
 
@@ -29,7 +29,7 @@ fn entries(elements: &[Element], stems: &BTreeSet<String>) -> Vec<Entry> {
     let mut files: Vec<&String> = stems.iter().collect();
     files.sort_by_key(|s| by_number(s));
     let listed = elements.iter().map(|e| (e.mode, e.group.as_str(), e.name.as_str()));
-    let own = files.into_iter().map(|s| ("Interface", tr!("Other skin files", "Другие файлы скина"), s.as_str()));
+    let own = files.into_iter().map(|s| ("Interface", tr!("Other skin files"), s.as_str()));
     let mut all: Vec<Entry> = Vec::new();
     let mut places: HashMap<String, usize> = HashMap::new();
     for (mode, group, file) in listed.chain(own) {
@@ -66,11 +66,11 @@ impl App {
 
     pub(in crate::app) fn element_list(&mut self, ui: &mut egui::Ui) {
         let before = self.mode;
-        theme::tabs(ui, "modes", &["osu!", "taiko", "catch", "mania", tr!("menu", "меню")], &mut self.mode);
+        theme::tabs(ui, "modes", &["osu!", "taiko", "catch", "mania", tr!("menu")], &mut self.mode);
         if before != self.mode {
             self.view = self.now;
         }
-        ui.add(theme::field(&mut self.filter, tr!("Search: hit100, cursor…", "Поиск: hit100, cursor…")).desired_width(f32::INFINITY));
+        ui.add(theme::field(&mut self.filter, tr!("Search: hit100, cursor…")).desired_width(f32::INFINITY));
         let filter = self.filter.to_lowercase();
         let mode = MODES[self.mode];
         // Search looks through every mode.
@@ -91,14 +91,14 @@ impl App {
         egui::ScrollArea::vertical().id_salt(mode).auto_shrink(false).show(ui, |ui| {
             if nothing {
                 ui.add_space(12.0);
-                ui.colored_label(theme::ASH, trf!("This skin has no {mode} elements. The game shows its own", "В скине нет элементов {mode}. Игра покажет свои"));
-                if theme::ghost(ui, tr!("Add the default ones", "Добавить стандартные")).clicked() {
+                ui.colored_label(theme::ASH, trf!("This skin has no {mode} elements. The game shows its own", mode = mode));
+                if theme::ghost(ui, tr!("Add the default ones")).clicked() {
                     self.add_mode(mode);
                 }
             }
             ui.spacing_mut().item_spacing.y = 2.0;
             if rows.is_empty() && !nothing {
-                ui.colored_label(theme::FOG, tr!("Nothing found", "Ничего не найдено"));
+                ui.colored_label(theme::FOG, tr!("Nothing found"));
             }
             let mut group = "";
             for entry in &rows {
@@ -106,8 +106,8 @@ impl App {
                     group = &entry.group;
                     ui.add_space(10.0);
                     ui.horizontal(|ui| {
-                        ui.label(RichText::new(lang::group(group)).small().color(theme::FOG));
-                        if digits::is_digit(&entry.name) && ui.link(RichText::new(tr!("draw from a font", "нарисовать из шрифта")).small()).clicked() {
+                        ui.label(RichText::new(tr!(group)).small().color(theme::FOG));
+                        if digits::is_digit(&entry.name) && ui.link(RichText::new(tr!("draw from a font")).small()).clicked() {
                             self.selected = Some(entry.name.clone());
                             self.open_digits();
                         }
@@ -160,8 +160,8 @@ impl App {
         let arrow = ui.interact(area, resp.id.with("arrow"), Sense::click());
         let turn = ui.ctx().animate_bool_with_time(arrow.id.with("open"), open, theme::FAST);
         theme::arrow(ui.painter(), area.center(), turn, if arrow.hovered() || arrow.has_focus() { theme::PINK } else { theme::ASH });
-        arrow.widget_info(|| egui::WidgetInfo::selected(egui::Role::Button, true, open, trf!("Frames of {name}", "Кадры {name}")));
-        let hint = trf!("Frames: {}", "Кадров: {}", frames.len());
+        arrow.widget_info(|| egui::WidgetInfo::selected(egui::Role::Button, true, open, trf!("Frames of {name}", name = name)));
+        let hint = trf!("Frames: {count}", count = frames.len());
         if arrow.on_hover_cursor(egui::CursorIcon::PointingHand).on_hover_text(hint).clicked() && !self.unfolded.remove(name) {
             self.unfolded.insert(name.clone());
         }
@@ -217,16 +217,16 @@ impl App {
         let mark = rect.right_center() - vec2(12.0 + room, 0.0);
         let note = if dirty {
             p.circle_filled(mark, 4.0, theme::PINK);
-            (tr!("Not saved", "Не сохранено"), theme::PINK)
+            (tr!("Not saved"), theme::PINK)
         } else if blank {
             p.circle_filled(mark, 3.0, theme::RED);
-            (tr!("Turned off: fully transparent, invisible in game", "Выключен: полностью прозрачный, в игре его не видно"), theme::RED)
+            (tr!("Turned off: fully transparent, invisible in game"), theme::RED)
         } else if present {
             p.circle_filled(mark, 3.0, theme::MINT);
-            (tr!("In the skin", "Есть в скине"), theme::MINT)
+            (tr!("In the skin"), theme::MINT)
         } else {
             theme::trash(p, mark, theme::FOG);
-            (tr!("Not in the skin: the game shows its default", "Нет в скине: игра покажет стандартный"), theme::FOG)
+            (tr!("Not in the skin: the game shows its default"), theme::FOG)
         };
         resp.widget_info(|| egui::WidgetInfo::selected(egui::Role::Button, true, selected, name));
         if resp.hovered() {

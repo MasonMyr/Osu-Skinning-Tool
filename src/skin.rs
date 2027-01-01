@@ -66,7 +66,7 @@ fn save_picture(img: &RgbaImage, path: &Path) -> Res<()> {
 pub const LARGEST: u32 = 8192;
 
 fn fits(w: u32, h: u32) -> Res<()> {
-    if w.max(h) <= LARGEST { Ok(()) } else { Err(trf!("{w}×{h} is too large, the limit is {LARGEST} px", "{w}×{h} — слишком много, предел {LARGEST} px")) }
+    if w.max(h) <= LARGEST { Ok(()) } else { Err(trf!("{w}×{h} is too large, the limit is {limit} px", w = w, h = h, limit = LARGEST)) }
 }
 
 /// Files of some elements at one moment, to go back to exactly that.
@@ -109,7 +109,7 @@ impl Skin {
     pub fn open(dir: impl Into<PathBuf>) -> Res<Self> {
         let dir = dir.into();
         if !dir.is_dir() {
-            return Err(trf!("No such folder: {}", "Нет такой папки: {}", dir.display()));
+            return Err(trf!("No such folder: {folder}", folder = dir.display()));
         }
         Ok(Skin { dir })
     }
@@ -118,11 +118,11 @@ impl Skin {
     pub fn create(parent: &Path, name: &str, template: Template) -> Res<Self> {
         let name = name.trim();
         if name.is_empty() || name.ends_with('.') || name.contains(['\\', '/', ':', '*', '?', '"', '<', '>', '|']) {
-            return Err(tr!("Invalid skin name", "Недопустимое имя скина").into());
+            return Err(tr!("Invalid skin name").into());
         }
         let dir = parent.join(name);
         if fs::read_dir(&dir).is_ok_and(|mut d| d.next().is_some()) {
-            return Err(trf!("Folder already exists: {}", "Папка уже занята: {}", dir.display()));
+            return Err(trf!("Folder already exists: {folder}", folder = dir.display()));
         }
         let fresh = !dir.exists();
         ctx(fs::create_dir_all(&dir), &dir)?;
@@ -370,7 +370,7 @@ impl Skin {
             let name = format!("{base}{sep}{}", start + i);
             // Only when the numbering of the skin had a hole.
             if self.has(&name) {
-                return Err(trf!("{name} already exists after a gap in the numbering. Delete or rename it first", "{name} уже есть после пропуска в нумерации. Сначала удалите или переименуйте его"));
+                return Err(trf!("{name} already exists after a gap in the numbering. Delete or rename it first", name = name));
             }
             self.save(&name, img, Layer::fit(size.0, size.1, img.dimensions()))?;
         }
@@ -445,7 +445,7 @@ impl Skin {
     pub fn import_element(&self, from: &Skin, stem: &str) -> Res<()> {
         let theirs = from.frames(stem);
         if !from.has(stem) && theirs.is_empty() {
-            return Err(trf!("{stem}: that skin has no such image", "{stem}: в том скине нет такой картинки"));
+            return Err(trf!("{stem}: that skin has no such image", stem = stem));
         }
         // Our own extra frames must go too, or they would cover the imported picture.
         let mut others: BTreeSet<String> = theirs.into_iter().collect();
@@ -612,7 +612,7 @@ impl Skin {
         let p = self.dir.join("skin.ini");
         match fs::read(&p) {
             // Notepad may put a byte order mark in front, which would hide the first header.
-            Ok(b) => String::from_utf8(b).map(|t| t.trim_start_matches('\u{feff}').to_string()).map_err(|_| tr!("skin.ini is not UTF-8: editing is off so the file is not damaged", "skin.ini не в UTF-8: редактирование отключено, чтобы не испортить файл").into()),
+            Ok(b) => String::from_utf8(b).map(|t| t.trim_start_matches('\u{feff}').to_string()).map_err(|_| tr!("skin.ini is not UTF-8: editing is off so the file is not damaged").into()),
             Err(e) if e.kind() == io::ErrorKind::NotFound => Ok(String::new()),
             Err(e) => Err(format!("{}: {e}", p.display())),
         }

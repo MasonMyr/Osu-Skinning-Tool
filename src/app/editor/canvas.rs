@@ -21,13 +21,13 @@ fn anchor_of(name: &str) -> Align2 {
 impl App {
     pub(in crate::app) fn canvas(&mut self, ui: &mut egui::Ui) {
         let Some(Base { name, current, original, size, blank, absent }) = self.base.clone() else {
-            ui.centered_and_justified(|ui| ui.colored_label(theme::FOG, tr!("Pick an element in the list on the left", "Выберите элемент в списке слева")));
+            ui.centered_and_justified(|ui| ui.colored_label(theme::FOG, tr!("Pick an element in the list on the left")));
             return;
         };
         ui.horizontal(|ui| {
             ui.label(RichText::new(&skin::files(&name)[0]).monospace().color(theme::ASH));
             if self.edits.get(&name).is_some_and(|e| e.dirty) {
-                ui.label(RichText::new(tr!("not saved", "не сохранено")).small().color(theme::PINK));
+                ui.label(RichText::new(tr!("not saved")).small().color(theme::PINK));
             }
         });
         self.frame_strip(ui, &name, size);
@@ -51,7 +51,7 @@ impl App {
         }
         let has_layer = self.edits.contains_key(&name);
         if blank && !has_layer {
-            painter.text(canvas.center() + vec2(0.0, 18.0), Align2::CENTER_CENTER, tr!("blank", "пусто"), FontId::monospace(14.0), theme::FOG);
+            painter.text(canvas.center() + vec2(0.0, 18.0), Align2::CENTER_CENTER, tr!("blank"), FontId::monospace(14.0), theme::FOG);
         } else if let Some(tex) = if has_layer { &original } else { current.as_ref().map_or(&original, |_| &current) } {
             let keep = self.edits.get(&name).is_some_and(|e| e.layer.keep_base);
             let alpha = match has_layer {
@@ -181,14 +181,14 @@ impl App {
             let anchor = anchor_of(&name).pos_in_rect(&canvas);
             painter.circle_filled(anchor, 4.0, theme::GOLD);
         }
-        let hint = if has_layer { tr!("corners or wheel: scale · arrows: 1 px · Ctrl+wheel: zoom", "уголки и колесо — масштаб · стрелки — 1 px · Ctrl+колесо — зум") } else { tr!("drop your image here", "перетащите сюда свою картинку") };
+        let hint = if has_layer { tr!("corners or wheel: scale · arrows: 1 px · Ctrl+wheel: zoom") } else { tr!("drop your image here") };
         painter.text(area.left_bottom() + vec2(12.0, -10.0), Align2::LEFT_BOTTOM, format!("{w}×{h} · {:.0}%   {hint}", z * 100.0), FontId::monospace(12.0), theme::FOG);
         let dropping = ui.input(|i| !i.raw.hovered_files.is_empty());
         let drop = ui.ctx().animate_bool_with_time(egui::Id::unique("drop"), dropping, theme::SLOW);
         if drop > 0.0 {
             painter.rect_filled(area, 8.0, theme::VOID.gamma_multiply(0.85 * drop));
             painter.rect_stroke(area.shrink(8.0 + 8.0 * (1.0 - drop)), 8.0, (2.0, theme::PINK.gamma_multiply(drop)), StrokeKind::Inside);
-            painter.text(area.center(), Align2::CENTER_CENTER, tr!("Release the file", "Отпустите файл"), FontId::new(24.0, theme::bold()), theme::PEARL.gamma_multiply(drop));
+            painter.text(area.center(), Align2::CENTER_CENTER, tr!("Release the file"), FontId::new(24.0, theme::bold()), theme::PEARL.gamma_multiply(drop));
         }
         let zoom_delta = ui.input(|i| i.zoom_delta());
         if resp.hovered() && zoom_delta != 1.0 {

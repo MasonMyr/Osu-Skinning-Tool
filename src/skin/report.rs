@@ -32,29 +32,29 @@ pub fn check(skin: &Skin) -> Vec<Group> {
             continue;
         }
         match (sd, hd) {
-            (Some((w, h)), Some((w2, h2))) if w2.abs_diff(w * 2) > 1 || h2.abs_diff(h * 2) > 1 => wrong_hd.push((stem.clone(), trf!("{w}×{h} and @2x {w2}×{h2}", "{w}×{h} и @2x {w2}×{h2}"))),
-            (Some(_), None) if !skin.is_standard(stem) => no_hd.push((stem.clone(), tr!("normal size only", "только обычный размер").into())),
-            (None, Some(_)) => no_sd.push((stem.clone(), tr!("@2x only", "только @2x").into())),
+            (Some((w, h)), Some((w2, h2))) if w2.abs_diff(w * 2) > 1 || h2.abs_diff(h * 2) > 1 => wrong_hd.push((stem.clone(), trf!("{w}×{h} and @2x {w2}×{h2}", w = w, h = h, w2 = w2, h2 = h2))),
+            (Some(_), None) if !skin.is_standard(stem) => no_hd.push((stem.clone(), tr!("normal size only").into())),
+            (None, Some(_)) => no_sd.push((stem.clone(), tr!("@2x only").into())),
             _ => {}
         }
         if !skin.frames(stem).is_empty() {
-            framed.push((stem.clone(), tr!("the game shows the frames, not this file", "игра покажет кадры, а не этот файл").into()));
+            framed.push((stem.clone(), tr!("the game shows the frames, not this file").into()));
         }
         if let Some((bytes, factor)) = catalog::template_of(stem) {
             let (w, h) = catalog::png_size(bytes);
             let standard = (w / factor, h / factor);
             if standard.0 > 1 && (shown.0.abs_diff(standard.0) > standard.0 / 4 || shown.1.abs_diff(standard.1) > standard.1 / 4) {
-                size.push((stem.clone(), trf!("{}×{}, default {}×{}", "{}×{}, стандартный {}×{}", shown.0, shown.1, standard.0, standard.1)));
+                size.push((stem.clone(), trf!("{w}×{h}, default {dw}×{dh}", w = shown.0, h = shown.1, dw = standard.0, dh = standard.1)));
             }
         }
     }
     let mut groups = vec![
-        Group { title: tr!("Broken files", "Повреждённые файлы").into(), hint: tr!("Replace the image.", "Замените картинку."), items: broken },
-        Group { title: tr!("Wrong @2x", "Неверный @2x").into(), hint: tr!("@2x must be exactly twice the normal size.", "@2x должен быть ровно вдвое больше обычного."), items: wrong_hd },
-        Group { title: tr!("Frames override the image", "Кадры перекрывают картинку").into(), hint: tr!("Edit the frames or delete them.", "Правьте кадры или удалите их."), items: framed },
-        Group { title: tr!("Size far from the default", "Размер сильно отличается от стандартного").into(), hint: tr!("Not an error, but the element will look bigger or smaller than usual.", "Не ошибка, но элемент будет крупнее или мельче обычного."), items: size },
-        Group { title: tr!("No normal size", "Нет обычного размера").into(), hint: tr!("The game needs a normal file next to every @2x one.", "Игре нужен обычный файл рядом с каждым @2x."), items: no_sd },
-        Group { title: tr!("No @2x", "Нет @2x").into(), hint: tr!("The image will look blurry on large screens.", "На больших экранах картинка будет мыльной."), items: no_hd },
+        Group { title: tr!("Broken files").into(), hint: tr!("Replace the image."), items: broken },
+        Group { title: tr!("Wrong @2x").into(), hint: tr!("@2x must be exactly twice the normal size."), items: wrong_hd },
+        Group { title: tr!("Frames override the image").into(), hint: tr!("Edit the frames or delete them."), items: framed },
+        Group { title: tr!("Size far from the default").into(), hint: tr!("Not an error, but the element will look bigger or smaller than usual."), items: size },
+        Group { title: tr!("No normal size").into(), hint: tr!("The game needs a normal file next to every @2x one."), items: no_sd },
+        Group { title: tr!("No @2x").into(), hint: tr!("The image will look blurry on large screens."), items: no_hd },
     ];
     groups.retain(|g| !g.items.is_empty());
     groups

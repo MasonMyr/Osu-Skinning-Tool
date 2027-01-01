@@ -33,7 +33,7 @@ impl App {
             self.in_game.rx = None;
             // The game wrote the same pictures again; that is no edit by another program.
             self.rewatch_all();
-            self.say(result.map(|()| tr!("osu! has turned the skin on", "osu! включила скин").to_string()));
+            self.say(result.map(|()| tr!("osu! has turned the skin on").to_string()));
         }
         if !self.in_game.busy() {
             return false;
@@ -41,7 +41,7 @@ impl App {
         egui::Modal::new(egui::Id::unique("handing-over")).frame(theme::card()).show(ctx, |ui| {
             ui.horizontal(|ui| {
                 ui.spinner();
-                ui.label(RichText::new(tr!("osu! is taking the skin…", "osu! принимает скин…")));
+                ui.label(RichText::new(tr!("osu! is taking the skin…")));
             });
         });
         ctx.request_repaint_after(Duration::from_millis(100));
@@ -58,12 +58,12 @@ impl App {
             ui.ctx().request_repaint_after(Duration::from_secs_f64(LOOK));
         }
         let hint = match self.in_game.game {
-            Game::Missing => tr!("osu! is not running (only osu!stable can be updated this way)", "osu! не запущена (так обновить можно только osu!stable)"),
+            Game::Missing => tr!("osu! is not running (only osu!stable can be updated this way)"),
             Game::Busy => osu::busy(),
-            Game::Ready => tr!("Saves your changes and hands the skin to osu!, which turns it on and reloads it", "Сохранит правки и передаст скин в osu!: игра сама включит и перечитает его"),
+            Game::Ready => tr!("Saves your changes and hands the skin to osu!, which turns it on and reloads it"),
         };
         let ready = self.in_game.game == Game::Ready && !self.in_game.busy();
-        let button = ui.add_enabled_ui(ready, |ui| theme::ghost(ui, tr!("Open in osu!", "Открыть в osu!"))).inner.on_hover_text(hint).on_disabled_hover_text(hint);
+        let button = ui.add_enabled_ui(ready, |ui| theme::ghost(ui, tr!("Open in osu!"))).inner.on_hover_text(hint).on_disabled_hover_text(hint);
         if button.clicked() {
             // Refused before anything is written.
             if let Some(Err(e)) = self.skin.as_ref().map(|s| osu::accepts(&s.dir)) {

@@ -3,7 +3,7 @@
 <p align="center">A free, open-source Windows app for making osu! skins.<br>Draw. See it move. Share the .osk.</p>
 <p align="center">
   <a href="https://github.com/MasonMyr/Osu-Skinning-Tool/releases/latest"><b>Download</b></a> ·
-  Version 0.1.3 ·
+  Version 0.1.4 ·
   <a href="CHANGELOG.md">What is new</a> ·
   <a href="https://masonmyr.github.io/Osu-Skinning-Tool/">Website</a> ·
   <a href="README.ru.md">Русский</a>
@@ -67,10 +67,16 @@ Memory was measured as private working set on Windows 11 with version 0.1.3, on 
 | **Open in osu!** | One button saves the skin, and the running osu!stable turns it on and reloads it |
 | **Check** | Broken files, wrong or missing sizes, frames that cover a static picture |
 | **.osk** | Install, export, find skins on [osuskins.net](https://osuskins.net) (the download itself happens in your browser) |
-| **Languages** | English and Russian |
+| **Languages** | English, Русский, 简体中文, 繁體中文, 日本語, 한국어, Español, Português (Brasil), Deutsch, Français, Polski, Bahasa Indonesia. [Add yours](locales/README.md) |
 | **Updates** | At start OST asks GitHub for the number of the latest release and tells you if it is newer; nothing is downloaded on its own |
 
 Skins are made for osu!stable. osu!lazer can import the exported `.osk`, but lazer-only features are not edited here. The preview is close to the game, not identical to it: [what differs](docs/preview-differences.md).
+
+## Help translate OST
+
+**We need translators.** Ten of the languages were translated by machine and no native speaker has read them yet. If you speak one of them, please fix what sounds wrong, especially the osu! terms. New languages are welcome too.
+
+It takes one file and no programming: see [how to translate](locales/README.md), then send a pull request or [open an issue](https://github.com/MasonMyr/Osu-Skinning-Tool/issues/new) with your corrections.
 
 ## Build from source
 
@@ -91,7 +97,7 @@ Bug reports, ideas, translations and pull requests are welcome. Good places to s
 
 - **A wrong position in the preview.** Attach a screenshot from the game next to one from OST. Scenes live in [`src/preview`](src/preview).
 - **A missing element.** The list comes from the folders in `assets/templates` and from [`src/skin/catalog.rs`](src/skin/catalog.rs).
-- **A translation.** Every string sits next to its Russian version in `tr!("English", "Русский")`, see [`src/lang.rs`](src/lang.rs).
+- **A translation.** Each language is one file in [`locales`](locales), see [how to add one](locales/README.md).
 
 Please run `cargo test` before opening a pull request.
 

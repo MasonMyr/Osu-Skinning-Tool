@@ -21,21 +21,21 @@ impl App {
         let modal = egui::Modal::new(egui::Id::unique("new-skin")).frame(theme::card()).show(ctx, |ui| {
             ui.set_width(440.0);
             ui.spacing_mut().item_spacing.y = 12.0;
-            ui.label(RichText::new(tr!("New skin", "Новый скин")).heading());
-            let field = ui.add(theme::field(&mut self.new_name, tr!("Skin name", "Название скина")).desired_width(f32::INFINITY));
+            ui.label(RichText::new(tr!("New skin")).heading());
+            let field = ui.add(theme::field(&mut self.new_name, tr!("Skin name")).desired_width(f32::INFINITY));
             if ui.memory(|m| m.focused().is_none()) {
                 field.request_focus();
             }
             let enter = field.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter));
 
-            ui.label(RichText::new(tr!("Set", "Набор")).family(theme::bold()));
+            ui.label(RichText::new(tr!("Set")).family(theme::bold()));
             let mut set = usize::from(!d.template.full);
-            theme::tabs(ui, "set", &tr!(["Full", "Minimal"], ["Полный", "Минимальный"]), &mut set);
+            theme::tabs(ui, "set", &[tr!("Full"), tr!("Minimal")], &mut set);
             d.template.full = set == 0;
             let about = if d.template.full {
-                tr!("Every element of the chosen modes and the whole interface", "Все элементы выбранных режимов и весь интерфейс")
+                tr!("Every element of the chosen modes and the whole interface")
             } else {
-                tr!("Only what the chosen modes look broken without. No flashes, popups, tails or cursor centre", "Только то, без чего выбранные режимы выглядят сломанными. Без вспышек, всплывашек, хвостов и центра курсора")
+                tr!("Only what the chosen modes look broken without. No flashes, popups, tails or cursor centre")
             };
             // Room for two lines (and their rounding) either way, so the dialog does not jump.
             ui.scope(|ui| {
@@ -43,7 +43,7 @@ impl App {
                 ui.colored_label(theme::FOG, about);
             });
 
-            ui.label(RichText::new(tr!("Modes", "Режимы")).family(theme::bold()));
+            ui.label(RichText::new(tr!("Modes")).family(theme::bold()));
             ui.horizontal(|ui| {
                 ui.spacing_mut().item_spacing = vec2(20.0, 8.0);
                 for (label, on) in MODES.into_iter().zip(&mut d.template.modes) {
@@ -55,8 +55,8 @@ impl App {
                 ui.colored_label(theme::GOLD, e);
             }
             ui.horizontal(|ui| {
-                create = ui.add_enabled_ui(ready, |ui| theme::primary(ui, tr!("Create", "Создать"))).inner.clicked() || (enter && ready);
-                cancel = theme::ghost(ui, tr!("Cancel", "Отмена")).clicked();
+                create = ui.add_enabled_ui(ready, |ui| theme::primary(ui, tr!("Create"))).inner.clicked() || (enter && ready);
+                cancel = theme::ghost(ui, tr!("Cancel")).clicked();
             });
         });
         self.template = d.template;

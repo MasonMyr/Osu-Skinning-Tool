@@ -76,31 +76,31 @@ impl App {
     /// Unpacks an `.osk` into the Skins folder and opens it.
     pub(super) fn install(&mut self, osk: &Path) {
         if self.unsaved() > 0 {
-            return self.say(Err(tr!("Save the changes in the open skin first", "Сначала сохраните изменения в открытом скине").into()));
+            return self.say(Err(tr!("Save the changes in the open skin first").into()));
         }
         match archive::import(osk, &self.skins_dir).and_then(Skin::open) {
             Ok(skin) => {
                 let name = skin::name_of(&skin.dir);
                 self.open(Ok(skin));
-                self.say(Ok(trf!("Skin “{name}” installed to Skins", "Скин «{name}» установлен в Skins")));
+                self.say(Ok(trf!("Skin “{name}” installed to Skins", name = name)));
             }
             Err(e) => self.say(Err(e)),
         }
     }
 
     pub(super) fn pick_osk(&self) -> Option<PathBuf> {
-        rfd::FileDialog::new().add_filter(tr!("osu! skin", "Скин osu!"), &["osk", "zip"]).pick_file()
+        rfd::FileDialog::new().add_filter(tr!("osu! skin"), &["osk", "zip"]).pick_file()
     }
 
     pub(super) fn export(&mut self) {
         let Some(skin) = &self.skin else { return };
         if self.unsaved() > 0 {
-            return self.say(Err(tr!("Save your changes first", "Сначала сохраните изменения").into()));
+            return self.say(Err(tr!("Save your changes first").into()));
         }
         let name = format!("{}.osk", skin::name_of(&skin.dir));
-        if let Some(path) = rfd::FileDialog::new().set_file_name(&name).add_filter(tr!("osu! skin", "Скин osu!"), &["osk"]).save_file() {
+        if let Some(path) = rfd::FileDialog::new().set_file_name(&name).add_filter(tr!("osu! skin"), &["osk"]).save_file() {
             let result = archive::export(&skin.dir, &path);
-            self.say(result.map(|()| trf!("Skin packed: {}", "Скин упакован: {}", path.display())));
+            self.say(result.map(|()| trf!("Skin packed: {file}", file = path.display())));
         }
     }
 
@@ -112,43 +112,43 @@ impl App {
         ctx.request_repaint_after(std::time::Duration::from_secs(2));
         let (mut back, mut install, mut search) = (false, None, false);
         ui.horizontal(|ui| {
-            back = theme::ghost(ui, tr!("← Back", "← Назад")).clicked();
-            let field = theme::field(&mut o.query, tr!("name, player…", "название, игрок…")).desired_width(320.0);
+            back = theme::ghost(ui, tr!("← Back")).clicked();
+            let field = theme::field(&mut o.query, tr!("name, player…")).desired_width(320.0);
             let enter = ui.add(field).lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter));
-            if theme::primary(ui, tr!("Search", "Найти")).clicked() || enter {
+            if theme::primary(ui, tr!("Find")).clicked() || enter {
                 (o.page, search) = (1, true);
             }
             let before = o.mode;
-            theme::tabs(ui, "site-modes", &[tr!("all", "все"), "osu!", "taiko", "catch", "mania"], &mut o.mode);
+            theme::tabs(ui, "site-modes", &[tr!("all"), "osu!", "taiko", "catch", "mania"], &mut o.mode);
             if before != o.mode {
                 (o.page, search) = (1, true);
             }
         });
         ui.horizontal_wrapped(|ui| {
-            ui.colored_label(theme::FOG, tr!("Catalogue:", "Каталог:"));
+            ui.colored_label(theme::FOG, tr!("Catalogue:"));
             ui.hyperlink_to("osuskins.net", online::SITE);
-            ui.colored_label(theme::FOG, tr!("· downloads happen in your browser (the site forbids automatic ones); the skin then appears here to install.", "· скачивание идёт в браузере (сайт запрещает автоматическое), затем скин появится здесь для установки."));
+            ui.colored_label(theme::FOG, tr!("· downloads happen in your browser (the site forbids automatic ones); the skin then appears here to install."));
         });
         if o.mode >= 2 {
-            ui.colored_label(theme::GOLD, trf!("The site only has osu!standard screenshots, so these pictures do not show the {} look. After installing, check it on the Preview tab.", "На сайте есть только скриншоты обычного osu!, поэтому картинки не показывают вид в {}. После установки проверьте его на вкладке «Просмотр».", SITE_MODES[o.mode]));
+            ui.colored_label(theme::GOLD, trf!("The site only has osu!standard screenshots, so these pictures do not show the {mode} look. After installing, check it on the Preview tab.", mode = SITE_MODES[o.mode]));
         }
         for file in &o.downloads {
             theme::card().show(ui, |ui| {
                 ui.horizontal(|ui| {
                     ui.label(RichText::new(skin::name_of(file)).monospace());
-                    if theme::primary(ui, tr!("Install", "Установить")).clicked() {
+                    if theme::primary(ui, tr!("Install")).clicked() {
                         install = Some(file.clone());
                     }
                 });
             });
         }
         if let Some(e) = &o.error {
-            ui.colored_label(theme::GOLD, trf!("Could not load the list: {e}", "Не удалось получить список: {e}"));
+            ui.colored_label(theme::GOLD, trf!("Could not load the list: {e}", e = e));
         }
         if o.loading {
             ui.spinner();
         } else if o.results.is_empty() && o.error.is_none() {
-            ui.colored_label(theme::ASH, tr!("Nothing found.", "Ничего не найдено."));
+            ui.colored_label(theme::ASH, tr!("Nothing found."));
         }
         egui::ScrollArea::vertical().auto_shrink(false).show(ui, |ui| {
             let columns = ((ui.available_width() / 290.0) as usize).max(1);
@@ -179,7 +179,7 @@ impl App {
                         let text = p.with_clip_rect(rect.shrink(8.0));
                         text.text(pos2(rect.left() + 12.0, picture.bottom() + 16.0), Align2::LEFT_CENTER, &found.name, FontId::new(14.0, theme::bold()), Color32::WHITE);
                         text.text(pos2(rect.left() + 12.0, picture.bottom() + 38.0), Align2::LEFT_CENTER, format!("↓ {}", found.downloads), FontId::monospace(12.0), theme::FOG);
-                        text.text(pos2(rect.right() - 12.0, picture.bottom() + 38.0), Align2::RIGHT_CENTER, tr!("get in browser →", "скачать в браузере →"), FontId::monospace(12.0), theme::mix(theme::FOG, theme::PINK, t));
+                        text.text(pos2(rect.right() - 12.0, picture.bottom() + 38.0), Align2::RIGHT_CENTER, tr!("get in browser →"), FontId::monospace(12.0), theme::mix(theme::FOG, theme::PINK, t));
                         resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Link, true, &found.name));
                         if resp.on_hover_cursor(egui::CursorIcon::PointingHand).clicked() {
                             ui.ctx().open_url(egui::OpenUrl::new_tab(found.page()));
@@ -190,11 +190,11 @@ impl App {
             }
             if !o.loading {
                 ui.horizontal(|ui| {
-                    if o.page > 1 && theme::ghost(ui, tr!("← Previous", "← Предыдущая")).clicked() {
+                    if o.page > 1 && theme::ghost(ui, tr!("← Previous")).clicked() {
                         (o.page, search) = (o.page - 1, true);
                     }
-                    ui.colored_label(theme::FOG, trf!("page {}", "стр. {}", o.page));
-                    if !o.results.is_empty() && theme::ghost(ui, tr!("Next →", "Следующая →")).clicked() {
+                    ui.colored_label(theme::FOG, trf!("page {page}", page = o.page));
+                    if !o.results.is_empty() && theme::ghost(ui, tr!("Next →")).clicked() {
                         (o.page, search) = (o.page + 1, true);
                     }
                 });

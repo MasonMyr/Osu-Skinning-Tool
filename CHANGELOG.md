@@ -2,13 +2,23 @@
 
 What changed for people who use OST. The section of a version becomes the text of its release.
 
-## Unreleased
+## 0.1.4
+
+**New**
+
+- Ten more languages: Simplified and Traditional Chinese, Japanese, Korean, Spanish, Portuguese (Brazil), German, French, Polish and Indonesian. The language is chosen from a list on the start screen.
+- Translations live in separate files, so anyone can add a language: see `locales/README.md`. A file in a `locales` folder next to the program works without building it.
 
 **Fixed**
 
 - On small or scaled screens, such as 1366×768 at 150%, OST no longer runs off the screen: the window opens maximised and the interface shrinks to fit it.
 
 <details><summary>По-русски</summary>
+
+**Новое**
+
+- Ещё десять языков: китайский упрощённый и традиционный, японский, корейский, испанский, португальский (Бразилия), немецкий, французский, польский и индонезийский. Язык выбирается из списка на стартовом экране.
+- Переводы вынесены в отдельные файлы, так что добавить язык может любой: см. `locales/README.md`. Файл в папке `locales` рядом с программой работает без сборки.
 
 **Исправлено**
 
