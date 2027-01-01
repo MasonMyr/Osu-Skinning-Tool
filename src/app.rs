@@ -12,6 +12,7 @@ mod reference;
 mod robot;
 mod tabs;
 mod updates;
+mod window;
 
 use crate::{preview, settings, skin::{self, catalog::{self, Element}, compose::{self, Layer}, report, Skin}, sound, theme};
 use dialogs::{digits, new_skin, text};
@@ -134,6 +135,8 @@ pub struct App {
     /// Skin search, shown instead of the start screen.
     online: Option<online::Online>,
     updates: updates::Updates,
+    /// How much the interface is shrunk for a small window; nothing before the first frame.
+    fitted: Option<f32>,
     /// The other skin on the import tab and what is ticked in it.
     source: Option<Skin>,
     /// Its elements and their modes.
@@ -229,6 +232,7 @@ impl App {
             view: 0.0,
             online: None,
             updates: updates::Updates::new(ctx),
+            fitted: None,
             source: None,
             source_units: Vec::new(),
             source_thumbs: HashMap::new(),
@@ -522,6 +526,7 @@ impl App {
         let ctx = ui.ctx().clone();
         let (now, dt) = ctx.input(|i| (i.time, i.stable_dt as f64));
         self.now = now;
+        self.fit_window(&ctx);
         if ctx.input(|i| i.viewport().close_requested()) && self.unsaved() > 0 && !self.closing {
             ctx.send_viewport_cmd(egui::ViewportCommand::CancelClose);
             self.leave = Some(Leave::Exit);
