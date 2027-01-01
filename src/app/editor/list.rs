@@ -197,7 +197,10 @@ impl App {
         }
         let p = ui.painter();
         p.rect_filled(rect, 8.0, theme::mix(theme::VOID, theme::GRAPHITE, hover.max(on)));
-        p.rect_filled(Rect::from_center_size(rect.left_center() + vec2(2.0, 0.0), vec2(3.0, 24.0 * on)), 2.0, theme::PINK);
+        // A bar of no height would still leave a dot when the interface is shrunk.
+        if on > 0.0 {
+            p.rect_filled(Rect::from_center_size(rect.left_center() + vec2(2.0, 0.0), vec2(3.0, 24.0 * on)), 2.0, theme::PINK);
+        }
         let slot = Rect::from_center_size(rect.left_center() + vec2(28.0, 0.0), Vec2::splat(32.0));
         match thumb {
             Some(tex) => {

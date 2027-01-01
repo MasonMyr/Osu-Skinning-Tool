@@ -2,6 +2,20 @@
 
 What changed for people who use OST. The section of a version becomes the text of its release.
 
+## Unreleased
+
+**Fixed**
+
+- On small or scaled screens, such as 1366×768 at 150%, OST no longer runs off the screen: the window opens maximised and the interface shrinks to fit it.
+
+<details><summary>По-русски</summary>
+
+**Исправлено**
+
+- На маленьких экранах и при увеличенном масштабе, например 1366×768 со 150%, OST больше не выходит за края: окно открывается развёрнутым, а интерфейс уменьшается под него.
+
+</details>
+
 ## 0.1.3
 
 **New**

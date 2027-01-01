@@ -1,0 +1,33 @@
+name: Bug report
+description: Something in OST does not work as it should
+labels: [bug]
+body:
+  - type: input
+    id: version
+    attributes:
+      label: OST version
+      description: Shown in the title of the window.
+    validations:
+      required: true
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened
+      description: What you did, what you expected and what you saw. A screenshot helps.
+    validations:
+      required: true
+  - type: input
+    id: windows
+    attributes:
+      label: Windows version
+      description: "For example Windows 11 24H2. Win+R, then winver."
+    validations:
+      required: true
+  - type: textarea
+    id: screens
+    attributes:
+      label: Screens
+      description: "Settings, System, Display: for every monitor its resolution and scale, and which is the main one. Needed if the problem is about the window or its layout."
+      placeholder: |
+        1920x1080, 100% (main)
+        2560x1440, 150%, to the right
